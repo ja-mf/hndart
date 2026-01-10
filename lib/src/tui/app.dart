@@ -1,0 +1,543 @@
+import 'dart:io';
+
+import 'package:nocterm/nocterm.dart';
+
+import '../api/hn_client.dart';
+import '../models/comment.dart';
+import '../models/story.dart';
+import 'feed_selector.dart';
+import 'search_view.dart';
+import 'story_detail.dart';
+import 'story_list.dart';
+
+enum AppView { list, detail, search }
+
+class HnApp extends StatefulComponent {
+  @override
+  State<HnApp> createState() => _HnAppState();
+}
+
+/// Represents a level in the comment navigation stack
+class CommentLevel {
+  final List<Comment> comments;
+  final int selectedIndex;
+  final Comment? parentComment; // null for top-level
+
+  CommentLevel({
+    required this.comments,
+    this.selectedIndex = 0,
+    this.parentComment,
+  });
+
+  CommentLevel copyWith({int? selectedIndex}) {
+    return CommentLevel(
+      comments: comments,
+      selectedIndex: selectedIndex ?? this.selectedIndex,
+      parentComment: parentComment,
+    );
+  }
+}
+
+class _HnAppState extends State<HnApp> {
+  final HnClient _client = HnClient();
+  AppView _currentView = AppView.list;
+  FeedType _currentFeed = FeedType.top;
+  List<Story> _stories = [];
+  List<Story> _searchResults = [];
+  int _selectedIndex = 0;
+  bool _isLoading = true;
+  String _searchQuery = '';
+  Story? _selectedStory;
+
+  // Comment state for detail view - hierarchical navigation
+  List<CommentLevel> _commentStack = [];
+  bool _isLoadingComments = true;
+  final ScrollController _commentScrollController = ScrollController();
+  final ScrollController _storyScrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStories();
+  }
+
+  @override
+  void dispose() {
+    _client.close();
+    _commentScrollController.dispose();
+    _storyScrollController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadStories() async {
+    setState(() {
+      _isLoading = true;
+      _stories = [];
+      _selectedIndex = 0;
+    });
+    // Reset scroll position for new feed
+    _storyScrollController.jumpTo(0);
+
+    final ids = await _client.fetchStoryIdsForFeed(_currentFeed);
+    final stories = await _client.fetchStories(ids.take(75).toList());
+
+    setState(() {
+      _stories = stories;
+      _isLoading = false;
+    });
+  }
+
+  Future<void> _loadComments(Story story) async {
+    setState(() {
+      _isLoadingComments = true;
+      _commentStack = [];
+    });
+    // Reset scroll position for new story
+    _commentScrollController.jumpTo(0);
+
+    final comments = await _client.fetchCommentsForStory(
+      story,
+      maxDepth: 4,
+      maxComments: 50,
+    );
+
+    setState(() {
+      _commentStack = [CommentLevel(comments: comments, selectedIndex: 0)];
+      _isLoadingComments = false;
+    });
+  }
+
+  void _enterDetailView(Story story) {
+    setState(() {
+      _selectedStory = story;
+      _currentView = AppView.detail;
+      _commentStack = [];
+      _isLoadingComments = true;
+    });
+    _loadComments(story);
+  }
+
+  /// Get current comment level
+  CommentLevel? get _currentLevel =>
+      _commentStack.isNotEmpty ? _commentStack.last : null;
+
+  /// Get currently selected comment
+  Comment? get _selectedComment {
+    final level = _currentLevel;
+    if (level == null || level.comments.isEmpty) return null;
+    return level.comments[level.selectedIndex];
+  }
+
+  /// Drill into the selected comment's replies
+  void _drillIntoReplies() {
+    final comment = _selectedComment;
+    if (comment == null || comment.replies.isEmpty) return;
+
+    setState(() {
+      _commentStack.add(
+        CommentLevel(
+          comments: comment.replies,
+          selectedIndex: 0,
+          parentComment: comment,
+        ),
+      );
+    });
+    // Reset scroll to top for new level
+    _commentScrollController.jumpTo(0);
+  }
+
+  /// Go back up one level
+  bool _goBack() {
+    if (_commentStack.length > 1) {
+      setState(() {
+        _commentStack.removeLast();
+      });
+      // Ensure the selected item in the parent level is visible
+      TerminalBinding.instance.addPostFrameCallback((_) {
+        _commentScrollController.ensureIndexVisible(
+          index: _currentLevel?.selectedIndex ?? 0,
+        );
+      });
+      return true;
+    }
+    return false;
+  }
+
+  Future<void> _performSearch(String query) async {
+    if (query.trim().isEmpty) return;
+
+    setState(() {
+      _isLoading = true;
+      _searchQuery = query;
+      _searchResults = [];
+      _selectedIndex = 0;
+    });
+
+    final results = await _client.searchStories(query);
+
+    setState(() {
+      _searchResults = results;
+      _isLoading = false;
+    });
+  }
+
+  void _switchFeed(FeedType feed) {
+    if (feed != _currentFeed) {
+      setState(() {
+        _currentFeed = feed;
+      });
+      _loadStories();
+    }
+  }
+
+  void _nextFeed() {
+    final feeds = FeedType.values;
+    final nextIndex = (feeds.indexOf(_currentFeed) + 1) % feeds.length;
+    _switchFeed(feeds[nextIndex]);
+  }
+
+  void _openStoryUrl(Story story) {
+    final url = story.url ?? story.hnUrl;
+    Process.run('open', [url]);
+  }
+
+  void _openCommentUrl(Comment comment) {
+    final url = 'https://news.ycombinator.com/item?id=${comment.id}';
+    Process.run('open', [url]);
+  }
+
+  bool _handleKeyEvent(KeyboardEvent event) {
+    final key = event.logicalKey;
+
+    // Dispatch to view-specific handlers first (search uses Escape to cancel)
+    if (_currentView == AppView.list) {
+      return _handleListKeyEvent(key);
+    } else if (_currentView == AppView.detail) {
+      return _handleDetailKeyEvent(key);
+    } else if (_currentView == AppView.search) {
+      return _handleSearchKeyEvent(key);
+    }
+
+    return false;
+  }
+
+  bool _handleListKeyEvent(LogicalKey key) {
+    // Quit
+    if (key == LogicalKey.escape || key == LogicalKey.keyQ) {
+      shutdownApp();
+      return true;
+    }
+
+    if (key == LogicalKey.arrowUp || key == LogicalKey.keyK) {
+      if (_selectedIndex > 0) {
+        setState(() => _selectedIndex--);
+        _storyScrollController.ensureIndexVisible(index: _selectedIndex);
+      }
+      return true;
+    }
+
+    if (key == LogicalKey.arrowDown || key == LogicalKey.keyJ) {
+      if (_selectedIndex < _stories.length - 1) {
+        setState(() => _selectedIndex++);
+        _storyScrollController.ensureIndexVisible(index: _selectedIndex);
+      }
+      return true;
+    }
+
+    if (key == LogicalKey.enter) {
+      if (_stories.isNotEmpty) {
+        _enterDetailView(_stories[_selectedIndex]);
+      }
+      return true;
+    }
+
+    if (key == LogicalKey.keyO) {
+      if (_stories.isNotEmpty) {
+        _openStoryUrl(_stories[_selectedIndex]);
+      }
+      return true;
+    }
+
+    if (key == LogicalKey.slash) {
+      setState(() {
+        _currentView = AppView.search;
+        _searchResults = [];
+        _searchQuery = '';
+      });
+      return true;
+    }
+
+    if (key == LogicalKey.tab) {
+      _nextFeed();
+      return true;
+    }
+
+    if (key == LogicalKey.digit1) {
+      _switchFeed(FeedType.top);
+      return true;
+    }
+    if (key == LogicalKey.digit2) {
+      _switchFeed(FeedType.newest);
+      return true;
+    }
+    if (key == LogicalKey.digit3) {
+      _switchFeed(FeedType.best);
+      return true;
+    }
+    if (key == LogicalKey.digit4) {
+      _switchFeed(FeedType.ask);
+      return true;
+    }
+    if (key == LogicalKey.digit5) {
+      _switchFeed(FeedType.show);
+      return true;
+    }
+
+    // Reload stories
+    if (key == LogicalKey.keyR) {
+      _loadStories();
+      return true;
+    }
+
+    // Right arrow or l enters detail view
+    if (key == LogicalKey.arrowRight || key == LogicalKey.keyL) {
+      if (_stories.isNotEmpty) {
+        _enterDetailView(_stories[_selectedIndex]);
+      }
+      return true;
+    }
+
+    return false;
+  }
+
+  bool _handleDetailKeyEvent(LogicalKey key) {
+    // Quit
+    if (key == LogicalKey.escape || key == LogicalKey.keyQ) {
+      shutdownApp();
+      return true;
+    }
+
+    // Back navigation (h or Left arrow)
+    if (key == LogicalKey.keyH || key == LogicalKey.arrowLeft) {
+      // Try to go back up the comment stack first
+      if (!_goBack()) {
+        // If at top level, exit detail view
+        setState(() {
+          _currentView = AppView.list;
+          _selectedStory = null;
+          _commentStack = [];
+        });
+      }
+      return true;
+    }
+
+    if (key == LogicalKey.keyO && _selectedStory != null) {
+      _openStoryUrl(_selectedStory!);
+      return true;
+    }
+
+    // Open selected comment in browser
+    if (key == LogicalKey.keyC) {
+      final comment = _selectedComment;
+      if (comment != null) {
+        _openCommentUrl(comment);
+      }
+      return true;
+    }
+
+    final level = _currentLevel;
+    if (level == null) return false;
+
+    // Comment navigation
+    if (key == LogicalKey.arrowUp || key == LogicalKey.keyK) {
+      if (level.selectedIndex > 0) {
+        final newIndex = level.selectedIndex - 1;
+        setState(() {
+          _commentStack[_commentStack.length - 1] = level.copyWith(
+            selectedIndex: newIndex,
+          );
+        });
+        _commentScrollController.ensureIndexVisible(index: newIndex);
+      }
+      return true;
+    }
+
+    if (key == LogicalKey.arrowDown || key == LogicalKey.keyJ) {
+      if (level.selectedIndex < level.comments.length - 1) {
+        final newIndex = level.selectedIndex + 1;
+        setState(() {
+          _commentStack[_commentStack.length - 1] = level.copyWith(
+            selectedIndex: newIndex,
+          );
+        });
+        _commentScrollController.ensureIndexVisible(index: newIndex);
+      }
+      return true;
+    }
+
+    // Enter, Right arrow, or l to drill into replies
+    if (key == LogicalKey.enter ||
+        key == LogicalKey.arrowRight ||
+        key == LogicalKey.keyL) {
+      final comment = _selectedComment;
+      if (comment != null && comment.replies.isNotEmpty) {
+        _drillIntoReplies();
+      }
+      return true;
+    }
+
+    return false;
+  }
+
+  bool _handleSearchKeyEvent(LogicalKey key) {
+    if (key == LogicalKey.escape) {
+      setState(() {
+        _currentView = AppView.list;
+        _searchResults = [];
+        _searchQuery = '';
+      });
+      return true;
+    }
+
+    if (key == LogicalKey.keyQ) {
+      shutdownApp();
+      return true;
+    }
+
+    if (key == LogicalKey.arrowUp || key == LogicalKey.keyK) {
+      if (_selectedIndex > 0) {
+        setState(() => _selectedIndex--);
+      }
+      return true;
+    }
+
+    if (key == LogicalKey.arrowDown || key == LogicalKey.keyJ) {
+      if (_selectedIndex < _searchResults.length - 1) {
+        setState(() => _selectedIndex++);
+      }
+      return true;
+    }
+
+    if (key == LogicalKey.enter && _searchResults.isNotEmpty) {
+      _enterDetailView(_searchResults[_selectedIndex]);
+      return true;
+    }
+
+    if (key == LogicalKey.keyO && _searchResults.isNotEmpty) {
+      _openStoryUrl(_searchResults[_selectedIndex]);
+      return true;
+    }
+
+    return false;
+  }
+
+  @override
+  Component build(BuildContext context) {
+    // Build feed selector or empty placeholder for consistent layout
+    final feedRow =
+        (_currentView == AppView.list || _currentView == AppView.search)
+        ? FeedSelector(
+            currentFeed: _currentFeed,
+            onFeedSelected: _switchFeed,
+            isSearchActive: _currentView == AppView.search,
+          )
+        : SizedBox(height: 0);
+
+    return Focusable(
+      focused: true,
+      onKeyEvent: _handleKeyEvent,
+      child: Container(
+        // Use key to force rebuild when view changes
+        key: ValueKey('container-${_currentView.name}'),
+        decoration: BoxDecoration(
+          border: BoxBorder.all(
+            style: BoxBorderStyle.rounded,
+            color: Colors.yellow,
+          ),
+        ),
+        child: Column(
+          key: ValueKey('column-${_currentView.name}'),
+          children: [
+            _buildHeader(),
+            feedRow,
+            Expanded(
+              key: ValueKey('expanded-${_currentView.name}'),
+              child: _buildContent(),
+            ),
+            _buildStatusBar(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Component _buildHeader() {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 2),
+      child: Text(
+        'Hacker News Explorer',
+        style: TextStyle(color: Colors.yellow, fontWeight: FontWeight.bold),
+      ),
+    );
+  }
+
+  Component _buildContent() {
+    if (_currentView == AppView.detail && _selectedStory != null) {
+      return StoryDetail(
+        story: _selectedStory!,
+        comments: _currentLevel?.comments ?? [],
+        selectedCommentIndex: _currentLevel?.selectedIndex ?? 0,
+        isLoadingComments: _isLoadingComments,
+        depth: _commentStack.length - 1,
+        parentComment: _currentLevel?.parentComment,
+        scrollController: _commentScrollController,
+      );
+    }
+
+    if (_currentView == AppView.search) {
+      return SearchView(
+        query: _searchQuery,
+        results: _searchResults,
+        selectedIndex: _selectedIndex,
+        isLoading: _isLoading,
+        onSearch: _performSearch,
+      );
+    }
+
+    return StoryList(
+      stories: _stories,
+      selectedIndex: _selectedIndex,
+      isLoading: _isLoading,
+      scrollController: _storyScrollController,
+    );
+  }
+
+  Component _buildStatusBar() {
+    String hints;
+    if (_currentView == AppView.detail) {
+      final hasReplies =
+          _selectedComment != null && _selectedComment!.replies.isNotEmpty;
+      final canGoBack = _commentStack.length > 1;
+
+      if (hasReplies) {
+        hints = 'j/k:Navigate  l/→:Replies  h/←:Back  o:Open  c:Comment  q:Quit';
+      } else if (canGoBack) {
+        hints = 'j/k:Navigate  h/←:Back  o:Open  c:Comment  q:Quit';
+      } else {
+        hints = 'j/k:Navigate  h/←:Stories  o:Open  c:Comment  q:Quit';
+      }
+    } else if (_currentView == AppView.search) {
+      hints = 'Enter:Submit  Esc:Cancel  j/k:Navigate  o:Open  q:Quit';
+    } else {
+      hints = 'j/k:Navigate  l/→:Detail  o:Open  /:Search  r:Reload  q:Quit';
+    }
+
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 2),
+      child: Text(
+        hints,
+        style: TextStyle(color: Colors.grey, fontWeight: FontWeight.dim),
+      ),
+    );
+  }
+}
