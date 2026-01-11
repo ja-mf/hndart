@@ -61,6 +61,7 @@ class _HnAppState extends State<HnApp> {
   List<CommentLevel> _commentStack = [];
   bool _isLoadingComments = true;
   CommentSortMode _commentSortMode = CommentSortMode.none;
+  bool _showSortDialog = false;
   final ScrollController _commentScrollController = ScrollController();
   final ScrollController _storyScrollController = ScrollController();
 
@@ -169,14 +170,18 @@ class _HnAppState extends State<HnApp> {
     return sorted;
   }
 
-  /// Cycle to the next sort mode
-  void _cycleSortMode() {
-    final modes = CommentSortMode.values;
-    final currentIndex = modes.indexOf(_commentSortMode);
-    final nextIndex = (currentIndex + 1) % modes.length;
-
+  /// Show sort selection dialog
+  void _showSortSelectionDialog() {
     setState(() {
-      _commentSortMode = modes[nextIndex];
+      _showSortDialog = true;
+    });
+  }
+
+  /// Set sort mode and apply to current comments
+  void _setSortMode(CommentSortMode mode) {
+    setState(() {
+      _commentSortMode = mode;
+      _showSortDialog = false;
       // Re-sort current level
       if (_currentLevel != null) {
         final sortedComments = _sortComments(_currentLevel!.comments);
@@ -410,10 +415,39 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
 
-    // Cycle comment sort mode
+    // Show sort selection dialog
     if (key == LogicalKey.keyS) {
-      _cycleSortMode();
+      _showSortSelectionDialog();
       return true;
+    }
+
+    // Handle sort dialog key events
+    if (_showSortDialog) {
+      if (key == LogicalKey.escape) {
+        setState(() => _showSortDialog = false);
+        return true;
+      }
+      if (key == LogicalKey.keyN) {
+        _setSortMode(CommentSortMode.none);
+        return true;
+      }
+      if (key == LogicalKey.keyR) {
+        _setSortMode(CommentSortMode.replies);
+        return true;
+      }
+      if (key == LogicalKey.keyT) {
+        _setSortMode(CommentSortMode.treeSize);
+        return true;
+      }
+      if (key == LogicalKey.keyD) {
+        _setSortMode(CommentSortMode.date);
+        return true;
+      }
+      if (key == LogicalKey.keyA) {
+        _setSortMode(CommentSortMode.lastActivity);
+        return true;
+      }
+      return false;
     }
 
     final level = _currentLevel;
@@ -526,16 +560,21 @@ class _HnAppState extends State<HnApp> {
             color: Colors.yellow,
           ),
         ),
-        child: Column(
-          key: ValueKey('column-${_currentView.name}'),
+        child: Stack(
           children: [
-            _buildHeader(),
-            feedRow,
-            Expanded(
-              key: ValueKey('expanded-${_currentView.name}'),
-              child: _buildContent(),
+            Column(
+              key: ValueKey('column-${_currentView.name}'),
+              children: [
+                _buildHeader(),
+                feedRow,
+                Expanded(
+                  key: ValueKey('expanded-${_currentView.name}'),
+                  child: _buildContent(),
+                ),
+                _buildStatusBar(),
+              ],
             ),
-            _buildStatusBar(),
+            if (_showSortDialog) _buildSortDialog(),
           ],
         ),
       ),
@@ -610,6 +649,106 @@ class _HnAppState extends State<HnApp> {
       child: Text(
         hints,
         style: TextStyle(color: Colors.grey, fontWeight: FontWeight.dim),
+      ),
+    );
+  }
+
+  Component _buildSortDialog() {
+    String getSortLabel(CommentSortMode mode) {
+      switch (mode) {
+        case CommentSortMode.none:
+          return 'None (default order)';
+        case CommentSortMode.replies:
+          return 'Replies (direct reply count)';
+        case CommentSortMode.treeSize:
+          return 'Tree size (total descendants)';
+        case CommentSortMode.date:
+          return 'Date (newest first)';
+        case CommentSortMode.lastActivity:
+          return 'Activity (most recent in tree)';
+      }
+    }
+
+    return Center(
+      child: Container(
+        padding: EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          color: Colors.black,
+          border: BoxBorder.all(
+            style: BoxBorderStyle.rounded,
+            color: Colors.yellow,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Sort Comments By:',
+              style: TextStyle(
+                color: Colors.yellow,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            SizedBox(height: 1),
+            _buildSortOption('N', CommentSortMode.none, getSortLabel),
+            _buildSortOption('R', CommentSortMode.replies, getSortLabel),
+            _buildSortOption('T', CommentSortMode.treeSize, getSortLabel),
+            _buildSortOption('D', CommentSortMode.date, getSortLabel),
+            _buildSortOption('A', CommentSortMode.lastActivity, getSortLabel),
+            SizedBox(height: 1),
+            Text(
+              'Press ESC to cancel',
+              style: TextStyle(
+                color: Colors.grey,
+                fontWeight: FontWeight.dim,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Component _buildSortOption(
+    String key,
+    CommentSortMode mode,
+    String Function(CommentSortMode) getLabel,
+  ) {
+    final isSelected = mode == _commentSortMode;
+    return Container(
+      padding: EdgeInsets.symmetric(vertical: 0),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '[',
+            style: TextStyle(color: Colors.grey),
+          ),
+          Text(
+            key,
+            style: TextStyle(
+              color: Colors.cyan,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          Text(
+            '] ',
+            style: TextStyle(color: Colors.grey),
+          ),
+          Text(
+            getLabel(mode),
+            style: TextStyle(
+              color: isSelected ? Colors.brightGreen : Colors.white,
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+          if (isSelected)
+            Text(
+              ' ✓',
+              style: TextStyle(color: Colors.brightGreen),
+            ),
+        ],
       ),
     );
   }

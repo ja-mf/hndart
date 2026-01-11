@@ -246,7 +246,36 @@ class StoryDetail extends StatelessComponent {
               if (hasReplies) ...[
                 Text('  ', style: TextStyle(color: Colors.grey)),
                 Text(
-                  '[$replyCount ${replyCount == 1 ? 'reply' : 'replies'}]',
+                  '[$replyCount ${replyCount == 1 ? 'reply' : 'replies'}',
+                  style: TextStyle(
+                    color: isSelected ? Colors.brightCyan : Colors.cyan,
+                    fontWeight: isSelected
+                        ? FontWeight.bold
+                        : FontWeight.normal,
+                  ),
+                ),
+                Text(
+                  ' · ⊕${comment.treeSize}',
+                  style: TextStyle(
+                    color: isSelected ? Colors.brightMagenta : Colors.magenta,
+                    fontWeight: isSelected
+                        ? FontWeight.bold
+                        : FontWeight.normal,
+                  ),
+                ),
+                if (comment.lastCommentTime != comment.time) ...[
+                  Text(
+                    ' · ⌚${_formatRelativeTime(comment.lastCommentTime)}',
+                    style: TextStyle(
+                      color: isSelected ? Colors.brightYellow : Colors.yellow,
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.normal,
+                    ),
+                  ),
+                ],
+                Text(
+                  ']',
                   style: TextStyle(
                     color: isSelected ? Colors.brightCyan : Colors.cyan,
                     fontWeight: isSelected
