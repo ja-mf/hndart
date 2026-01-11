@@ -67,7 +67,7 @@ class StoryDetail extends StatelessComponent {
 
   Component _buildStoryHeader() {
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+      padding: EdgeInsets.symmetric(horizontal: 2, vertical: 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -75,7 +75,6 @@ class StoryDetail extends StatelessComponent {
             story.title,
             style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
           ),
-          SizedBox(height: 1),
           Row(
             children: [
               Text(
@@ -89,15 +88,16 @@ class StoryDetail extends StatelessComponent {
                 '${story.commentCount} comments',
                 style: TextStyle(color: Colors.cyan),
               ),
+              if (story.url != null) ...[
+                Text(' | ', style: TextStyle(color: Colors.grey)),
+                Text(
+                  story.url!,
+                  style:
+                      TextStyle(color: Colors.cyan, fontWeight: FontWeight.dim),
+                ),
+              ],
             ],
           ),
-          if (story.url != null) ...[
-            SizedBox(height: 1),
-            Text(
-              story.url!,
-              style: TextStyle(color: Colors.cyan, fontWeight: FontWeight.dim),
-            ),
-          ],
         ],
       ),
     );
@@ -106,39 +106,34 @@ class StoryDetail extends StatelessComponent {
   Component _buildParentContext() {
     final parent = parentComment!;
     var text = parent.text;
-    if (text.length > 200) {
-      text = '${text.substring(0, 200)}...';
+    if (text.length > 150) {
+      text = '${text.substring(0, 150)}...';
     }
 
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+      padding: EdgeInsets.symmetric(horizontal: 2, vertical: 0),
       decoration: BoxDecoration(
         border: BoxBorder(left: BorderSide(color: Colors.yellow)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Row(
-            children: [
-              Text('↩ Replying to ', style: TextStyle(color: Colors.grey)),
-              Text(
-                parent.author,
-                style: TextStyle(
-                  color: Colors.green,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(
-                ' (depth $depth)',
-                style: TextStyle(
-                  color: Colors.grey,
-                  fontWeight: FontWeight.dim,
-                ),
-              ),
-            ],
+          Text('↩ ', style: TextStyle(color: Colors.grey)),
+          Text(
+            parent.author,
+            style: TextStyle(
+              color: Colors.green,
+              fontWeight: FontWeight.bold,
+            ),
           ),
-          Container(
-            padding: EdgeInsets.only(left: 2),
+          Text(
+            ' (depth $depth)',
+            style: TextStyle(
+              color: Colors.grey,
+              fontWeight: FontWeight.dim,
+            ),
+          ),
+          Text(' · ', style: TextStyle(color: Colors.grey)),
+          Expanded(
             child: Text(
               text,
               style: TextStyle(color: Colors.grey, fontWeight: FontWeight.dim),
