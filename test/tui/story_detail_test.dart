@@ -3,6 +3,7 @@ import 'package:test/test.dart';
 
 import 'package:hndart/src/models/comment.dart';
 import 'package:hndart/src/models/story.dart';
+import 'package:hndart/src/tui/app.dart';
 import 'package:hndart/src/tui/story_detail.dart';
 
 void main() {
@@ -52,6 +53,7 @@ void main() {
           selectedCommentIndex: 0,
           isLoadingComments: false,
           depth: 0,
+          sortMode: CommentSortMode.none,
         ),
       );
 
@@ -68,6 +70,7 @@ void main() {
           selectedCommentIndex: 0,
           isLoadingComments: false,
           depth: 0,
+          sortMode: CommentSortMode.none,
         ),
       );
 
@@ -84,6 +87,7 @@ void main() {
           selectedCommentIndex: 0,
           isLoadingComments: false,
           depth: 0,
+          sortMode: CommentSortMode.none,
         ),
       );
 
@@ -100,6 +104,7 @@ void main() {
           selectedCommentIndex: 0,
           isLoadingComments: false,
           depth: 0,
+          sortMode: CommentSortMode.none,
         ),
       );
 
@@ -116,6 +121,7 @@ void main() {
           selectedCommentIndex: 0,
           isLoadingComments: false,
           depth: 0,
+          sortMode: CommentSortMode.none,
         ),
       );
 
@@ -132,6 +138,7 @@ void main() {
           selectedCommentIndex: 0,
           isLoadingComments: false,
           depth: 0,
+          sortMode: CommentSortMode.none,
         ),
       );
 
@@ -149,6 +156,7 @@ void main() {
           selectedCommentIndex: 0,
           isLoadingComments: true,
           depth: 0,
+          sortMode: CommentSortMode.none,
         ),
       );
 
@@ -165,6 +173,7 @@ void main() {
           selectedCommentIndex: 0,
           isLoadingComments: false,
           depth: 0,
+          sortMode: CommentSortMode.none,
         ),
       );
 
@@ -183,6 +192,7 @@ void main() {
           selectedCommentIndex: 0,
           isLoadingComments: false,
           depth: 0,
+          sortMode: CommentSortMode.none,
         ),
       );
 
@@ -201,6 +211,7 @@ void main() {
           selectedCommentIndex: 0,
           isLoadingComments: false,
           depth: 0,
+          sortMode: CommentSortMode.none,
         ),
       );
 
@@ -226,6 +237,7 @@ void main() {
           selectedCommentIndex: 0,
           isLoadingComments: false,
           depth: 0,
+          sortMode: CommentSortMode.none,
         ),
       );
 
@@ -245,6 +257,7 @@ void main() {
           selectedCommentIndex: 0,
           isLoadingComments: false,
           depth: 0,
+          sortMode: CommentSortMode.none,
         ),
       );
 
@@ -266,6 +279,7 @@ void main() {
           selectedCommentIndex: 1,
           isLoadingComments: false,
           depth: 0,
+          sortMode: CommentSortMode.none,
         ),
       );
 
@@ -294,6 +308,7 @@ void main() {
             isLoadingComments: false,
             depth: 1,
             parentComment: parentComment,
+            sortMode: CommentSortMode.none,
           ),
         );
 
@@ -315,6 +330,7 @@ void main() {
           isLoadingComments: false,
           depth: 1,
           parentComment: parentComment,
+          sortMode: CommentSortMode.none,
         ),
       );
 
@@ -334,6 +350,7 @@ void main() {
           isLoadingComments: false,
           depth: 2,
           parentComment: parentComment,
+          sortMode: CommentSortMode.none,
         ),
       );
 

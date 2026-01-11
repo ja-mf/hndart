@@ -65,4 +65,22 @@ class Comment {
       replies: replies ?? this.replies,
     );
   }
+
+  /// Calculate total number of descendants (all replies recursively)
+  int get treeSize {
+    if (replies.isEmpty) return 0;
+    return replies.fold(
+      replies.length,
+      (sum, reply) => sum + reply.treeSize,
+    );
+  }
+
+  /// Get the timestamp of the most recent comment in this tree (including self)
+  int get lastCommentTime {
+    if (replies.isEmpty) return time;
+    final maxReplyTime = replies.map((r) => r.lastCommentTime).reduce(
+          (a, b) => a > b ? a : b,
+        );
+    return maxReplyTime > time ? maxReplyTime : time;
+  }
 }
