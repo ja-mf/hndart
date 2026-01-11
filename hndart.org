@@ -1,0 +1,158 @@
+#+TITLE: Hacker News Dart App - Development Roadmap
+#+AUTHOR: Development Team
+#+DATE: 2026-01-12
+
+* TODO Manage Local Favorites with FreshRSS Sync
+  :PROPERTIES:
+  :CATEGORY: Features
+  :END:
+
+** TODO Setup FreshRSS API Integration
+   - Research FreshRSS API for favorites management
+   - Implement authentication (API token/key)
+   - Create FreshRSS client class
+   - Handle API errors and retries
+
+** TODO Design Favorites Data Model
+   - Create Favorite class/struct (story_id, comment_id, timestamp, source)
+   - Support both story and comment favorites
+   - Track sync status (local_only, synced, remote_only)
+   - Store FreshRSS article IDs for matching
+
+** TODO Implement Local Favorites Storage
+   - Create favorites.json storage in ~/.hndart/
+   - Implement save/load functionality
+   - Handle file migrations/upgrades
+   - Thread-safe concurrent access
+
+** TODO Sync Favorites with FreshRSS
+   - Fetch HN favorites from FreshRSS API
+   - Match HN entries to stories/comments in app
+   - Bi-directional sync (local → remote, remote → local)
+   - Handle conflicts/duplicates
+   - Implement periodic background sync
+
+** TODO Add Favorites UI/UX
+   - Add 'f' keyboard shortcut to toggle favorite
+   - Show ⭐ indicator on favorited items
+   - Create favorites list view (similar to story list)
+   - Add favorites count to status bar
+   - Show sync status indicator
+
+** TODO Handle Edge Cases
+   - Sync when offline
+   - Handle deleted/archived stories in FreshRSS
+   - Prevent duplicate syncing
+   - Cleanup old/expired items
+   - Test with large favorite collections
+
+* DONE Article Preview Implementation
+  CLOSED: [2026-01-12 Sun]
+  :PROPERTIES:
+  :CATEGORY: Features
+  :END:
+
+** DONE Research Article Preview Behavior
+   CLOSED: [2026-01-12 Sun]
+   - [X] Study NetNewsWire preview functionality (uses Mercury Parser API)
+   - [X] Determined approach: rdrview + html2md + glow (local, no API)
+   - [X] Full-screen modal view (replaces detail view temporarily)
+   - [X] Fast extraction using Mozilla's Readability algorithm
+
+** DONE Design Preview UI Layout
+   CLOSED: [2026-01-12 Sun]
+   - [X] Article title (yellow, bold)
+   - [X] Article URL (cyan, dim)
+   - [X] Markdown content (scrollable)
+   - [X] Loading indicator while extracting
+   - [X] Error handling with user-friendly messages
+
+** DONE Implement Content Fetching
+   CLOSED: [2026-01-12 Sun]
+   - [X] ArticleExtractor service using rdrview binary
+   - [X] Spawns process with --disable-sandbox flag
+   - [X] Extracts reader-ready HTML from any URL
+   - [X] Handles rdrview not found gracefully
+   - [X] Returns structured ExtractedArticle model
+
+** DONE Build Preview Component
+   CLOSED: [2026-01-12 Sun]
+   - [X] Created ArticlePreview stateless component
+   - [X] HTML to Markdown conversion using html2md
+   - [X] ListView.builder for efficient scrolling
+   - [X] Supports j/k navigation for scrolling
+   - [X] Clean text-only rendering in terminal
+
+** DONE Integrate with Story Detail View
+   CLOSED: [2026-01-12 Sun]
+   - [X] Added 'p' keyboard shortcut to trigger preview
+   - [X] Full-screen modal replaces current view
+   - [X] Press Esc/p/h/← to return to detail view
+   - [X] Maintains previous view state when exiting
+   - [X] Only shows 'p:Preview' when story has URL
+
+** DONE Handle Content Extraction
+   CLOSED: [2026-01-12 Sun]
+   - [X] rdrview uses Mozilla Readability algorithm
+   - [X] Automatically removes ads, navigation, sidebars
+   - [X] Extracts main article content reliably
+   - [X] Preserves formatting (headers, lists, code blocks)
+   - [X] Falls back to error message if extraction fails
+
+** DONE Performance Optimization
+   CLOSED: [2026-01-12 Sun]
+   - [X] Async extraction doesn't block UI
+   - [X] Loading indicator during extraction
+   - [X] Error handling for failed extractions
+   - [X] Efficient scrolling with ListView.builder
+
+** TODO Future Enhancements
+   - [ ] Cache extracted articles to disk for offline access
+   - [ ] Integrate glow binary for styled markdown rendering
+   - [ ] Add reading time estimate
+   - [ ] Support for saving articles to favorites
+   - [ ] Export article as markdown file
+
+* BACKLOG Future Improvements
+  :PROPERTIES:
+  :CATEGORY: Nice to Have
+  :END:
+
+** TODO Advanced Search and Filters
+   - Search within favorites
+   - Filter by date range, author, source
+   - Full-text search of comment content
+
+** TODO Export Functionality
+   - Export favorites as JSON/CSV
+   - Export comments as markdown
+   - Share interesting threads
+
+** TODO Reading List Features
+   - Mark as read/unread
+   - Save for later
+   - Archiving old items
+
+** TODO Performance Monitoring
+   - Track API response times
+   - Monitor sync success rates
+   - Log performance metrics
+
+** TODO Offline Support
+   - Cache stories and comments
+   - Work without internet connection
+   - Queue local changes for sync
+
+* NOTES
+
+  Key Decisions:
+  - Store favorites in ~/.hndart/favorites.json
+  - FreshRSS sync bidirectional with conflict resolution
+  - Preview mode should be toggleable, not forced
+  - Terminal-only rendering, no external browsers in preview
+
+  Dependencies to Check:
+  - HTML parsing library (html package)
+  - Article extraction (readability-style algorithm)
+  - FreshRSS API documentation
+  - Terminal width handling
