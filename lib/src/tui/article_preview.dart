@@ -28,7 +28,7 @@ class ArticlePreview extends StatelessComponent {
             ),
             SizedBox(height: 1),
             Text(
-              'Using rdrview + glow',
+              'Using rdrview + html2md',
               style: TextStyle(color: Colors.grey, fontWeight: FontWeight.dim),
             ),
           ],
@@ -102,8 +102,9 @@ class ArticlePreview extends StatelessComponent {
   }
 
   Component _buildContent() {
-    // Display glow-rendered content with ANSI colors
-    final lines = article!.rendered.split('\n');
+    // Display markdown content (glow rendering disabled due to ANSI parsing complexity)
+    // Plain markdown is clean and readable in terminal
+    final lines = article!.markdown.split('\n');
 
     return ListView.builder(
       controller: scrollController,
@@ -111,10 +112,7 @@ class ArticlePreview extends StatelessComponent {
       itemBuilder: (context, index) {
         return Container(
           padding: EdgeInsets.symmetric(horizontal: 2),
-          child: Text(
-            lines[index],
-            // Don't specify color to allow ANSI codes to work
-          ),
+          child: Text(lines[index]),
         );
       },
     );

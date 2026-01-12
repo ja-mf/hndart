@@ -56,15 +56,15 @@ class ArticleExtractor {
       // Convert HTML to Markdown
       final markdown = html2md.convert(htmlContent);
 
-      // Render with glow for styled output
-      final rendered = await renderWithGlow(markdown);
+      // Note: Glow rendering disabled because nocterm doesn't parse ANSI codes
+      // Plain markdown is clean and readable in terminal
 
       return ExtractedArticle(
         url: url,
         title: title,
         content: htmlContent,
         markdown: markdown,
-        rendered: rendered,
+        rendered: markdown, // Use markdown directly instead of glow output
         extractedAt: DateTime.now(),
       );
     } catch (e) {
