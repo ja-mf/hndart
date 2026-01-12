@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 import '../models/comment.dart';
 import '../models/story.dart';
 
-enum FeedType { top, newest, best, ask, show }
+enum FeedType { top, newest, best, ask, show, favorites }
 
 class HnClient {
   static const String baseUrl = 'https://hacker-news.firebaseio.com/v0';
@@ -47,6 +47,7 @@ class HnClient {
       FeedType.best => fetchBestStoryIds(),
       FeedType.ask => fetchAskStoryIds(),
       FeedType.show => fetchShowStoryIds(),
+      FeedType.favorites => Future.value([]), // Handled separately in app.dart
     };
   }
 

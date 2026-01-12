@@ -8,6 +8,8 @@ import '../models/extracted_article.dart';
 import '../models/story.dart';
 import '../services/article_extractor.dart';
 import '../services/poll_service.dart';
+import '../services/simple_nvim_preview.dart';
+import '../services/freshrss_service.dart';
 import 'article_preview.dart';
 import 'feed_selector.dart';
 import 'search_view.dart';
@@ -73,6 +75,10 @@ class _HnAppState extends State<HnApp> {
   bool _showStorySortDialog = false;
   int _selectedStorySortOption = 0;
 
+  // FreshRSS service for favorites
+  FreshRSSService? _freshRSSService;
+  List<int> _favoriteStoryIds = [];
+
   // Comment state for detail view - hierarchical navigation
   List<CommentLevel> _commentStack = [];
   bool _isLoadingComments = true;
@@ -95,18 +101,35 @@ class _HnAppState extends State<HnApp> {
 
   // Polling service for new/updated content
   late final PollService _pollService;
+  
+  // Simple nvim preview service
+  late final SimpleNvimPreview _nvimPreview;
 
   @override
   void initState() {
     super.initState();
     _pollService = PollService(_client);
     _pollService.startPolling(() => setState(() {}));
+    _nvimPreview = SimpleNvimPreview();
+    
+    // Initialize FreshRSS if credentials are available
+    final freshRSSUrl = Platform.environment['FRESHRSS_URL'] ?? 'http://bugger:8080';
+    final freshRSSUser = Platform.environment['FRESHRSS_USER'] ?? 'jam';
+    final freshRSSPass = Platform.environment['FRESHRSS_PASS'] ?? 'mongoose';
+    
+    _freshRSSService = FreshRSSService(
+      baseUrl: freshRSSUrl,
+      username: freshRSSUser,
+      password: freshRSSPass,
+    );
+    
     _loadStories();
   }
 
   @override
   void dispose() {
     _pollService.dispose();
+    _nvimPreview.dispose();
     _client.close();
     _commentScrollController.dispose();
     _storyScrollController.dispose();
@@ -123,8 +146,28 @@ class _HnAppState extends State<HnApp> {
     // Reset scroll position for new feed
     _storyScrollController.jumpTo(0);
 
-    final ids = await _client.fetchStoryIdsForFeed(_currentFeed);
-    final stories = await _client.fetchStories(ids.take(75).toList());
+    List<int> ids;
+    
+    if (_currentFeed == FeedType.favorites) {
+      // Load favorites from FreshRSS
+      try {
+        final favorites = await _freshRSSService!.fetchStarredItems();
+        _favoriteStoryIds = favorites.map((f) => f.storyId).toList();
+        ids = _favoriteStoryIds;
+      } catch (e) {
+        // Failed to load favorites, show empty list
+        setState(() {
+          _stories = [];
+          _isLoading = false;
+        });
+        return;
+      }
+    } else {
+      ids = await _client.fetchStoryIdsForFeed(_currentFeed);
+      ids = ids.take(75).toList();
+    }
+    
+    final stories = await _client.fetchStories(ids);
     final sortedStories = _sortStories(stories);
 
     setState(() {
@@ -251,6 +294,36 @@ class _HnAppState extends State<HnApp> {
       _previousView = null;
       _extractedArticle = null;
     });
+  }
+  
+  /// Open current story article in nvim (tmux split)
+  Future<void> _openArticleInNvim() async {
+    if (_selectedStory == null || _selectedStory!.url == null) return;
+    
+    // Extract article content
+    final article = await _articleExtractor.extract(_selectedStory!.url!);
+    
+    if (!article.success) {
+      // If extraction failed, just show error
+      await _nvimPreview.openInNvim(
+        _selectedStory!.title,
+        'Error extracting article: ${article.error ?? "Unknown error"}',
+      );
+      return;
+    }
+    
+    final content = StringBuffer();
+    
+    // Add metadata
+    content.writeln('**URL:** ${_selectedStory!.url}');
+    content.writeln();
+    content.writeln('---');
+    content.writeln();
+    
+    // Add article markdown content
+    content.writeln(article.markdown);
+    
+    await _nvimPreview.openInNvim(_selectedStory!.title, content.toString());
   }
 
   /// Toggle preview layout (full/split)
@@ -517,22 +590,33 @@ class _HnAppState extends State<HnApp> {
 
     // Dispatch to view-specific handlers first (search uses Escape to cancel)
     if (_currentView == AppView.list) {
-      return _handleListKeyEvent(key);
+      return _handleListKeyEvent(event);
     } else if (_currentView == AppView.detail) {
-      return _handleDetailKeyEvent(key);
+      return _handleDetailKeyEvent(event);
     } else if (_currentView == AppView.search) {
       return _handleSearchKeyEvent(key);
     } else if (_currentView == AppView.preview) {
-      return _handlePreviewKeyEvent(key);
+      return _handlePreviewKeyEvent(event);
     }
 
     return false;
   }
 
-  bool _handleListKeyEvent(LogicalKey key, {bool inSplitPreview = false}) {
+  bool _handleListKeyEvent(KeyboardEvent event, {bool inSplitPreview = false}) {
+    final key = event.logicalKey;
+    
     // Quit
     if (key == LogicalKey.escape || key == LogicalKey.keyQ) {
       shutdownApp();
+      return true;
+    }
+    
+    // Ctrl+P: Open article in nvim
+    if (key == LogicalKey.keyP && event.modifiers.ctrl) {
+      if (_stories.isNotEmpty) {
+        _selectedStory = _stories[_selectedIndex];
+        _openArticleInNvim();
+      }
       return true;
     }
 
@@ -678,6 +762,10 @@ class _HnAppState extends State<HnApp> {
       _switchFeed(FeedType.show);
       return true;
     }
+    if (key == LogicalKey.digit6) {
+      _switchFeed(FeedType.favorites);
+      return true;
+    }
 
     // Reload stories and trigger manual poll
     if (key == LogicalKey.keyR) {
@@ -703,10 +791,18 @@ class _HnAppState extends State<HnApp> {
     return false;
   }
 
-  bool _handleDetailKeyEvent(LogicalKey key, {bool inSplitPreview = false}) {
+  bool _handleDetailKeyEvent(KeyboardEvent event, {bool inSplitPreview = false}) {
+    final key = event.logicalKey;
+    
     // Quit
     if (key == LogicalKey.escape || key == LogicalKey.keyQ) {
       shutdownApp();
+      return true;
+    }
+    
+    // Ctrl+P: Open article in nvim
+    if (key == LogicalKey.keyP && event.modifiers.ctrl) {
+      _openArticleInNvim();
       return true;
     }
 
@@ -951,7 +1047,14 @@ class _HnAppState extends State<HnApp> {
     return false;
   }
 
-  bool _handlePreviewKeyEvent(LogicalKey key) {
+  bool _handlePreviewKeyEvent(KeyboardEvent event) {
+    final key = event.logicalKey;
+    
+    // Ctrl+P: Open article in nvim
+    if (key == LogicalKey.keyP && event.modifiers.ctrl) {
+      _openArticleInNvim();
+      return true;
+    }
     // Quit
     if (key == LogicalKey.keyQ) {
       shutdownApp();
@@ -1007,9 +1110,9 @@ class _HnAppState extends State<HnApp> {
       } else {
         // Left panel focused - delegate to previous view handler
         if (_previousView == AppView.detail) {
-          return _handleDetailKeyEvent(key, inSplitPreview: true);
+          return _handleDetailKeyEvent(event, inSplitPreview: true);
         } else if (_previousView == AppView.list) {
-          return _handleListKeyEvent(key, inSplitPreview: true);
+          return _handleListKeyEvent(event, inSplitPreview: true);
         }
       }
     } else {

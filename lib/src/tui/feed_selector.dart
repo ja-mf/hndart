@@ -20,6 +20,7 @@ class FeedSelector extends StatelessComponent {
       FeedType.best => '3:Best',
       FeedType.ask => '4:Ask',
       FeedType.show => '5:Show',
+      FeedType.favorites => '6:★Fav',
     };
   }
 
