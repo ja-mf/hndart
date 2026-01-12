@@ -478,6 +478,54 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
 
+    // Handle story sort dialog key events FIRST (before other handlers)
+    if (_showStorySortDialog) {
+      if (key == LogicalKey.escape) {
+        setState(() => _showStorySortDialog = false);
+        return true;
+      }
+      
+      // Arrow navigation in sort dialog
+      if (key == LogicalKey.arrowUp || key == LogicalKey.keyK) {
+        if (_selectedStorySortOption > 0) {
+          setState(() => _selectedStorySortOption--);
+        }
+        return true;
+      }
+      
+      if (key == LogicalKey.arrowDown || key == LogicalKey.keyJ) {
+        if (_selectedStorySortOption < StorySortMode.values.length - 1) {
+          setState(() => _selectedStorySortOption++);
+        }
+        return true;
+      }
+      
+      // Enter to select
+      if (key == LogicalKey.enter) {
+        _setStorySortMode(StorySortMode.values[_selectedStorySortOption]);
+        return true;
+      }
+      
+      // Legacy key bindings for direct selection
+      if (key == LogicalKey.keyN) {
+        _setStorySortMode(StorySortMode.none);
+        return true;
+      }
+      if (key == LogicalKey.keyP) {
+        _setStorySortMode(StorySortMode.score);
+        return true;
+      }
+      if (key == LogicalKey.keyC) {
+        _setStorySortMode(StorySortMode.comments);
+        return true;
+      }
+      if (key == LogicalKey.keyD) {
+        _setStorySortMode(StorySortMode.date);
+        return true;
+      }
+      return false;
+    }
+
     if (key == LogicalKey.arrowUp || key == LogicalKey.keyK) {
       if (_selectedIndex > 0) {
         setState(() => _selectedIndex--);
@@ -583,54 +631,6 @@ class _HnAppState extends State<HnApp> {
     if (key == LogicalKey.keyS) {
       _showStorySortSelectionDialog();
       return true;
-    }
-
-    // Handle story sort dialog key events
-    if (_showStorySortDialog) {
-      if (key == LogicalKey.escape) {
-        setState(() => _showStorySortDialog = false);
-        return true;
-      }
-      
-      // Arrow navigation in sort dialog
-      if (key == LogicalKey.arrowUp || key == LogicalKey.keyK) {
-        if (_selectedStorySortOption > 0) {
-          setState(() => _selectedStorySortOption--);
-        }
-        return true;
-      }
-      
-      if (key == LogicalKey.arrowDown || key == LogicalKey.keyJ) {
-        if (_selectedStorySortOption < StorySortMode.values.length - 1) {
-          setState(() => _selectedStorySortOption++);
-        }
-        return true;
-      }
-      
-      // Enter to select
-      if (key == LogicalKey.enter) {
-        _setStorySortMode(StorySortMode.values[_selectedStorySortOption]);
-        return true;
-      }
-      
-      // Legacy key bindings for direct selection
-      if (key == LogicalKey.keyN) {
-        _setStorySortMode(StorySortMode.none);
-        return true;
-      }
-      if (key == LogicalKey.keyP) {
-        _setStorySortMode(StorySortMode.score);
-        return true;
-      }
-      if (key == LogicalKey.keyC) {
-        _setStorySortMode(StorySortMode.comments);
-        return true;
-      }
-      if (key == LogicalKey.keyD) {
-        _setStorySortMode(StorySortMode.date);
-        return true;
-      }
-      return false;
     }
 
     // Right arrow or l enters detail view
