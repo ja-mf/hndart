@@ -194,10 +194,7 @@ class StoryDetail extends StatelessComponent {
       );
     }
 
-    // Only show story text at top level (depth == 0) and if text exists
-    final showStoryText = depth == 0 && story.text != null && story.text!.isNotEmpty;
-    
-    if (comments.isEmpty && !showStoryText) {
+    if (comments.isEmpty) {
       final message = depth > 0 ? 'No replies' : 'No comments yet';
       return Center(
         child: Text(message, style: TextStyle(color: Colors.grey)),
@@ -207,102 +204,34 @@ class StoryDetail extends StatelessComponent {
     if (treeViewEnabled) {
       // Flatten tree structure and show all comments with indentation
       final flatComments = _flattenComments(comments, 0);
-      final itemCount = showStoryText ? flatComments.length + 1 : flatComments.length;
-      
       return ListView.builder(
         controller: scrollController,
-        itemCount: itemCount,
+        itemCount: flatComments.length,
         itemBuilder: (context, index) {
-          // First item is story text if present
-          if (showStoryText && index == 0) {
-            return _buildStoryText();
-          }
-          
-          // Adjust index for comments
-          final commentIndex = showStoryText ? index - 1 : index;
-          final (comment, commentDepth) = flatComments[commentIndex];
-          final isSelected = commentIndex == selectedCommentIndex;
+          final (comment, commentDepth) = flatComments[index];
+          final isSelected = index == selectedCommentIndex;
           return _buildComment(comment, isSelected, indentLevel: commentDepth);
         },
       );
     }
 
-    final itemCount = showStoryText ? comments.length + 1 : comments.length;
-    
     return ListView.builder(
       controller: scrollController,
-      itemCount: itemCount,
+      itemCount: comments.length,
       itemBuilder: (context, index) {
-        // First item is story text if present
-        if (showStoryText && index == 0) {
-          return _buildStoryText();
-        }
-        
-        // Adjust index for comments
-        final commentIndex = showStoryText ? index - 1 : index;
-        final comment = comments[commentIndex];
-        final isSelected = commentIndex == selectedCommentIndex;
+        final comment = comments[index];
+        final isSelected = index == selectedCommentIndex;
         return _buildComment(comment, isSelected);
       },
     );
   }
-  
-  Component _buildStoryText() {
-    if (story.text == null) return SizedBox(height: 0);
-    
-    // Decode HTML entities
-    var text = story.text!
-        .replaceAll('&#x27;', "'")
-        .replaceAll('&quot;', '"')
-        .replaceAll('&amp;', '&')
-        .replaceAll('&lt;', '<')
-        .replaceAll('&gt;', '>')
-        .replaceAll('&#x2F;', '/')
-        .replaceAll('<p>', '\n\n')
-        .replaceAll('</p>', '')
-        .replaceAll('<i>', '')
-        .replaceAll('</i>', '')
-        .replaceAll('<pre><code>', '\n')
-        .replaceAll('</code></pre>', '\n')
-        .replaceAll('<a href="', '[')
-        .replaceAll('" rel="nofollow">', '] ')
-        .replaceAll('</a>', '');
-    
-    // Remove excessive newlines
-    text = text.replaceAll(RegExp(r'\n{3,}'), '\n\n');
-    text = text.trim();
-    
-    return Container(
-      padding: EdgeInsets.all(2),
-      decoration: BoxDecoration(color: Colors.black),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '📝 ${story.author}',
-            style: TextStyle(
-              color: Colors.green,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          SizedBox(height: 1),
-          Text(
-            text,
-            style: TextStyle(color: Colors.white),
-          ),
-          SizedBox(height: 1),
-          Text(
-            '─' * 78,
-            style: TextStyle(color: Colors.grey, fontWeight: FontWeight.dim),
-          ),
-        ],
-      ),
-    );
-  }
 
   Component _buildComment(Comment comment, bool isSelected, {int indentLevel = 0}) {
-    // Display full comment text
+    // Truncate long comments
     var text = comment.text;
+    if (text.length > 500) {
+      text = '${text.substring(0, 500)}...';
+    }
 
     // Replace excessive newlines
     text = text.replaceAll(RegExp(r'\n{3,}'), '\n\n');

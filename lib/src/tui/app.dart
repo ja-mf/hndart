@@ -4,13 +4,26 @@ import 'package:nocterm/nocterm.dart';
 
 import '../api/hn_client.dart';
 import '../models/comment.dart';
+import '../models/extracted_article.dart';
 import '../models/story.dart';
+import '../services/article_extractor.dart';
+import 'article_preview.dart';
 import 'feed_selector.dart';
 import 'search_view.dart';
 import 'story_detail.dart';
 import 'story_list.dart';
 
-enum AppView { list, detail, search }
+enum AppView { list, detail, search, preview }
+
+enum PreviewLayout { full, split }
+
+enum CommentSortMode {
+  none, // Default: no sorting (API order)
+  replies, // Sort by direct reply count
+  treeSize, // Sort by total descendants
+  date, // Sort by comment date (newest first)
+  lastActivity, // Sort by last comment in tree (most recent first)
+}
 
 class HnApp extends StatefulComponent {
   @override
@@ -52,8 +65,19 @@ class _HnAppState extends State<HnApp> {
   // Comment state for detail view - hierarchical navigation
   List<CommentLevel> _commentStack = [];
   bool _isLoadingComments = true;
+  CommentSortMode _commentSortMode = CommentSortMode.none;
+  bool _showSortDialog = false;
+  bool _treeViewEnabled = false; // Toggle for tree view with indentation
   final ScrollController _commentScrollController = ScrollController();
   final ScrollController _storyScrollController = ScrollController();
+
+  // Article preview state
+  final ArticleExtractor _articleExtractor = ArticleExtractor();
+  ExtractedArticle? _extractedArticle;
+  bool _isLoadingArticle = false;
+  AppView? _previousView; // To return to previous view
+  PreviewLayout _previewLayout = PreviewLayout.full;
+  final ScrollController _previewScrollController = ScrollController();
 
   @override
   void initState() {
@@ -66,6 +90,7 @@ class _HnAppState extends State<HnApp> {
     _client.close();
     _commentScrollController.dispose();
     _storyScrollController.dispose();
+    _previewScrollController.dispose();
     super.dispose();
   }
 
@@ -101,8 +126,12 @@ class _HnAppState extends State<HnApp> {
       maxComments: 50,
     );
 
+    final sortedComments = _sortComments(comments);
+
     setState(() {
-      _commentStack = [CommentLevel(comments: comments, selectedIndex: 0)];
+      _commentStack = [
+        CommentLevel(comments: sortedComments, selectedIndex: 0)
+      ];
       _isLoadingComments = false;
     });
   }
@@ -117,6 +146,47 @@ class _HnAppState extends State<HnApp> {
     _loadComments(story);
   }
 
+  /// Enter article preview mode
+  Future<void> _enterPreviewMode() async {
+    if (_selectedStory == null || _selectedStory!.url == null) {
+      return; // Can't preview stories without URLs
+    }
+
+    setState(() {
+      _previousView = _currentView;
+      _currentView = AppView.preview;
+      _isLoadingArticle = true;
+      _extractedArticle = null;
+    });
+    _previewScrollController.jumpTo(0);
+
+    // Extract article in background
+    final article = await _articleExtractor.extract(_selectedStory!.url!);
+
+    setState(() {
+      _extractedArticle = article;
+      _isLoadingArticle = false;
+    });
+  }
+
+  /// Exit article preview mode
+  void _exitPreviewMode() {
+    setState(() {
+      _currentView = _previousView ?? AppView.detail;
+      _previousView = null;
+      _extractedArticle = null;
+    });
+  }
+
+  /// Toggle preview layout (full/split)
+  void _togglePreviewLayout() {
+    setState(() {
+      _previewLayout = _previewLayout == PreviewLayout.full
+          ? PreviewLayout.split
+          : PreviewLayout.full;
+    });
+  }
+
   /// Get current comment level
   CommentLevel? get _currentLevel =>
       _commentStack.isNotEmpty ? _commentStack.last : null;
@@ -128,15 +198,71 @@ class _HnAppState extends State<HnApp> {
     return level.comments[level.selectedIndex];
   }
 
+  /// Sort a list of comments based on current sort mode
+  List<Comment> _sortComments(List<Comment> comments) {
+    if (_commentSortMode == CommentSortMode.none) {
+      return comments;
+    }
+
+    final sorted = List<Comment>.from(comments);
+
+    switch (_commentSortMode) {
+      case CommentSortMode.replies:
+        sorted.sort((a, b) => b.replies.length.compareTo(a.replies.length));
+        break;
+      case CommentSortMode.treeSize:
+        sorted.sort((a, b) => b.treeSize.compareTo(a.treeSize));
+        break;
+      case CommentSortMode.date:
+        sorted.sort((a, b) => b.time.compareTo(a.time));
+        break;
+      case CommentSortMode.lastActivity:
+        sorted.sort((a, b) => b.lastCommentTime.compareTo(a.lastCommentTime));
+        break;
+      case CommentSortMode.none:
+        break;
+    }
+
+    return sorted;
+  }
+
+  /// Show sort selection dialog
+  void _showSortSelectionDialog() {
+    setState(() {
+      _showSortDialog = true;
+    });
+  }
+
+  /// Set sort mode and apply to current comments
+  void _setSortMode(CommentSortMode mode) {
+    setState(() {
+      _commentSortMode = mode;
+      _showSortDialog = false;
+      // Re-sort current level
+      if (_currentLevel != null) {
+        final sortedComments = _sortComments(_currentLevel!.comments);
+        _commentStack[_commentStack.length - 1] = CommentLevel(
+          comments: sortedComments,
+          selectedIndex: 0,
+          parentComment: _currentLevel!.parentComment,
+        );
+      }
+    });
+    // Reset scroll to top after sorting
+    _commentScrollController.jumpTo(0);
+  }
+
   /// Drill into the selected comment's replies
   void _drillIntoReplies() {
     final comment = _selectedComment;
     if (comment == null || comment.replies.isEmpty) return;
 
+    final sortedReplies = _sortComments(comment.replies);
+
     setState(() {
       _commentStack.add(
         CommentLevel(
-          comments: comment.replies,
+          comments: sortedReplies,
           selectedIndex: 0,
           parentComment: comment,
         ),
@@ -216,6 +342,8 @@ class _HnAppState extends State<HnApp> {
       return _handleDetailKeyEvent(key);
     } else if (_currentView == AppView.search) {
       return _handleSearchKeyEvent(key);
+    } else if (_currentView == AppView.preview) {
+      return _handlePreviewKeyEvent(key);
     }
 
     return false;
@@ -254,6 +382,18 @@ class _HnAppState extends State<HnApp> {
     if (key == LogicalKey.keyO) {
       if (_stories.isNotEmpty) {
         _openStoryUrl(_stories[_selectedIndex]);
+      }
+      return true;
+    }
+
+    // Preview article
+    if (key == LogicalKey.keyP) {
+      if (_stories.isNotEmpty) {
+        final story = _stories[_selectedIndex];
+        if (story.url != null) {
+          setState(() => _selectedStory = story);
+          _enterPreviewMode();
+        }
       }
       return true;
     }
@@ -345,6 +485,55 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
 
+    // Toggle article preview
+    if (key == LogicalKey.keyP) {
+      if (_selectedStory != null && _selectedStory!.url != null) {
+        _enterPreviewMode();
+      }
+      return true;
+    }
+
+    // Toggle tree view
+    if (key == LogicalKey.keyT) {
+      setState(() => _treeViewEnabled = !_treeViewEnabled);
+      return true;
+    }
+
+    // Show sort selection dialog
+    if (key == LogicalKey.keyS) {
+      _showSortSelectionDialog();
+      return true;
+    }
+
+    // Handle sort dialog key events
+    if (_showSortDialog) {
+      if (key == LogicalKey.escape) {
+        setState(() => _showSortDialog = false);
+        return true;
+      }
+      if (key == LogicalKey.keyN) {
+        _setSortMode(CommentSortMode.none);
+        return true;
+      }
+      if (key == LogicalKey.keyR) {
+        _setSortMode(CommentSortMode.replies);
+        return true;
+      }
+      if (key == LogicalKey.keyT) {
+        _setSortMode(CommentSortMode.treeSize);
+        return true;
+      }
+      if (key == LogicalKey.keyD) {
+        _setSortMode(CommentSortMode.date);
+        return true;
+      }
+      if (key == LogicalKey.keyA) {
+        _setSortMode(CommentSortMode.lastActivity);
+        return true;
+      }
+      return false;
+    }
+
     final level = _currentLevel;
     if (level == null) return false;
 
@@ -431,6 +620,54 @@ class _HnAppState extends State<HnApp> {
     return false;
   }
 
+  bool _handlePreviewKeyEvent(LogicalKey key) {
+    // Quit
+    if (key == LogicalKey.keyQ) {
+      shutdownApp();
+      return true;
+    }
+
+    // Toggle layout (full/split)
+    if (key == LogicalKey.keyV) {
+      _togglePreviewLayout();
+      return true;
+    }
+
+    // Exit preview (Escape, p, or h/←)
+    if (key == LogicalKey.escape ||
+        key == LogicalKey.keyP ||
+        key == LogicalKey.keyH ||
+        key == LogicalKey.arrowLeft) {
+      _exitPreviewMode();
+      return true;
+    }
+
+    // Scroll navigation
+    if (key == LogicalKey.arrowUp || key == LogicalKey.keyK) {
+      final currentScroll = _previewScrollController.offset;
+      if (currentScroll > 0) {
+        _previewScrollController.jumpTo((currentScroll - 3).clamp(0, double.infinity));
+      }
+      return true;
+    }
+
+    if (key == LogicalKey.arrowDown || key == LogicalKey.keyJ) {
+      final currentScroll = _previewScrollController.offset;
+      _previewScrollController.jumpTo(currentScroll + 3);
+      return true;
+    }
+
+    // Open article in browser
+    if (key == LogicalKey.keyO) {
+      if (_selectedStory != null) {
+        _openStoryUrl(_selectedStory!);
+      }
+      return true;
+    }
+
+    return false;
+  }
+
   @override
   Component build(BuildContext context) {
     // Build feed selector or empty placeholder for consistent layout
@@ -455,16 +692,21 @@ class _HnAppState extends State<HnApp> {
             color: Colors.yellow,
           ),
         ),
-        child: Column(
-          key: ValueKey('column-${_currentView.name}'),
+        child: Stack(
           children: [
-            _buildHeader(),
-            feedRow,
-            Expanded(
-              key: ValueKey('expanded-${_currentView.name}'),
-              child: _buildContent(),
+            Column(
+              key: ValueKey('column-${_currentView.name}'),
+              children: [
+                _buildHeader(),
+                feedRow,
+                Expanded(
+                  key: ValueKey('expanded-${_currentView.name}'),
+                  child: _buildContent(),
+                ),
+                _buildStatusBar(),
+              ],
             ),
-            _buildStatusBar(),
+            if (_showSortDialog) _buildSortDialog(),
           ],
         ),
       ),
@@ -482,6 +724,56 @@ class _HnAppState extends State<HnApp> {
   }
 
   Component _buildContent() {
+    if (_currentView == AppView.preview) {
+      // Full screen preview
+      if (_previewLayout == PreviewLayout.full) {
+        return ArticlePreview(
+          article: _extractedArticle,
+          isLoading: _isLoadingArticle,
+          scrollController: _previewScrollController,
+        );
+      }
+
+      // Split view: previous view on left, preview on right
+      final leftView = _previousView == AppView.detail && _selectedStory != null
+          ? StoryDetail(
+              story: _selectedStory!,
+              comments: _currentLevel?.comments ?? [],
+              selectedCommentIndex: _currentLevel?.selectedIndex ?? 0,
+              isLoadingComments: _isLoadingComments,
+              depth: _commentStack.length - 1,
+              parentComment: _currentLevel?.parentComment,
+              scrollController: _commentScrollController,
+              sortMode: _commentSortMode,
+              treeViewEnabled: _treeViewEnabled,
+            )
+          : StoryList(
+              stories: _stories,
+              selectedIndex: _selectedIndex,
+              isLoading: _isLoading,
+              scrollController: _storyScrollController,
+            );
+
+      return Row(
+        children: [
+          Expanded(child: leftView),
+          Container(
+            width: 1,
+            decoration: BoxDecoration(
+              color: Colors.grey,
+            ),
+          ),
+          Expanded(
+            child: ArticlePreview(
+              article: _extractedArticle,
+              isLoading: _isLoadingArticle,
+              scrollController: _previewScrollController,
+            ),
+          ),
+        ],
+      );
+    }
+
     if (_currentView == AppView.detail && _selectedStory != null) {
       return StoryDetail(
         story: _selectedStory!,
@@ -491,6 +783,8 @@ class _HnAppState extends State<HnApp> {
         depth: _commentStack.length - 1,
         parentComment: _currentLevel?.parentComment,
         scrollController: _commentScrollController,
+        sortMode: _commentSortMode,
+        treeViewEnabled: _treeViewEnabled,
       );
     }
 
@@ -514,22 +808,31 @@ class _HnAppState extends State<HnApp> {
 
   Component _buildStatusBar() {
     String hints;
-    if (_currentView == AppView.detail) {
+    if (_currentView == AppView.preview) {
+      hints = 'j/k:Scroll  v:Layout  h/←/p/Esc:Back  o:Open  q:Quit';
+    } else if (_currentView == AppView.detail) {
       final hasReplies =
           _selectedComment != null && _selectedComment!.replies.isNotEmpty;
       final canGoBack = _commentStack.length > 1;
+      final hasUrl = _selectedStory != null && _selectedStory!.url != null;
 
       if (hasReplies) {
-        hints = 'j/k:Navigate  l/→:Replies  h/←:Back  o:Open  c:Comment  q:Quit';
+        hints = hasUrl
+            ? 'j/k:Navigate  l/→:Replies  h/←:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
+            : 'j/k:Navigate  l/→:Replies  h/←:Back  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
       } else if (canGoBack) {
-        hints = 'j/k:Navigate  h/←:Back  o:Open  c:Comment  q:Quit';
+        hints = hasUrl
+            ? 'j/k:Navigate  h/←:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
+            : 'j/k:Navigate  h/←:Back  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
       } else {
-        hints = 'j/k:Navigate  h/←:Stories  o:Open  c:Comment  q:Quit';
+        hints = hasUrl
+            ? 'j/k:Navigate  h/←:Stories  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
+            : 'j/k:Navigate  h/←:Stories  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
       }
     } else if (_currentView == AppView.search) {
       hints = 'Enter:Submit  Esc:Cancel  j/k:Navigate  o:Open  q:Quit';
     } else {
-      hints = 'j/k:Navigate  l/→:Detail  o:Open  /:Search  r:Reload  q:Quit';
+      hints = 'j/k:Navigate  l/→:Detail  p:Preview  o:Open  /:Search  r:Reload  q:Quit';
     }
 
     return Container(
@@ -537,6 +840,106 @@ class _HnAppState extends State<HnApp> {
       child: Text(
         hints,
         style: TextStyle(color: Colors.grey, fontWeight: FontWeight.dim),
+      ),
+    );
+  }
+
+  Component _buildSortDialog() {
+    String getSortLabel(CommentSortMode mode) {
+      switch (mode) {
+        case CommentSortMode.none:
+          return 'None (default order)';
+        case CommentSortMode.replies:
+          return 'Replies (direct reply count)';
+        case CommentSortMode.treeSize:
+          return 'Tree size (total descendants)';
+        case CommentSortMode.date:
+          return 'Date (newest first)';
+        case CommentSortMode.lastActivity:
+          return 'Activity (most recent in tree)';
+      }
+    }
+
+    return Center(
+      child: Container(
+        padding: EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          color: Colors.black,
+          border: BoxBorder.all(
+            style: BoxBorderStyle.rounded,
+            color: Colors.yellow,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Sort Comments By:',
+              style: TextStyle(
+                color: Colors.yellow,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            SizedBox(height: 1),
+            _buildSortOption('N', CommentSortMode.none, getSortLabel),
+            _buildSortOption('R', CommentSortMode.replies, getSortLabel),
+            _buildSortOption('T', CommentSortMode.treeSize, getSortLabel),
+            _buildSortOption('D', CommentSortMode.date, getSortLabel),
+            _buildSortOption('A', CommentSortMode.lastActivity, getSortLabel),
+            SizedBox(height: 1),
+            Text(
+              'Press ESC to cancel',
+              style: TextStyle(
+                color: Colors.grey,
+                fontWeight: FontWeight.dim,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Component _buildSortOption(
+    String key,
+    CommentSortMode mode,
+    String Function(CommentSortMode) getLabel,
+  ) {
+    final isSelected = mode == _commentSortMode;
+    return Container(
+      padding: EdgeInsets.symmetric(vertical: 0),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '[',
+            style: TextStyle(color: Colors.grey),
+          ),
+          Text(
+            key,
+            style: TextStyle(
+              color: Colors.cyan,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          Text(
+            '] ',
+            style: TextStyle(color: Colors.grey),
+          ),
+          Text(
+            getLabel(mode),
+            style: TextStyle(
+              color: isSelected ? Colors.brightGreen : Colors.white,
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+          if (isSelected)
+            Text(
+              ' ✓',
+              style: TextStyle(color: Colors.brightGreen),
+            ),
+        ],
       ),
     );
   }
