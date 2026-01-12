@@ -14,6 +14,7 @@ class StoryDetail extends StatelessComponent {
   final ScrollController? scrollController;
   final CommentSortMode sortMode;
   final bool treeViewEnabled;
+  final Set<int> collapsedCommentIds; // IDs of collapsed comments in tree view
 
   const StoryDetail({
     required this.story,
@@ -25,6 +26,7 @@ class StoryDetail extends StatelessComponent {
     this.scrollController,
     required this.sortMode,
     this.treeViewEnabled = false,
+    this.collapsedCommentIds = const {},
   });
 
   String _formatRelativeTime(int unixTimestamp) {
@@ -177,7 +179,8 @@ class StoryDetail extends StatelessComponent {
     final result = <(Comment, int)>[];
     for (final comment in comments) {
       result.add((comment, currentDepth));
-      if (comment.replies.isNotEmpty) {
+      // Skip children if this comment is collapsed
+      if (comment.replies.isNotEmpty && !collapsedCommentIds.contains(comment.id)) {
         result.addAll(_flattenComments(comment.replies, currentDepth + 1));
       }
     }
@@ -238,6 +241,7 @@ class StoryDetail extends StatelessComponent {
 
     final hasReplies = comment.replies.isNotEmpty;
     final replyCount = comment.replies.length;
+    final isCollapsed = collapsedCommentIds.contains(comment.id);
 
     // Calculate left padding: base (2) + indentation (2 per level)
     final leftPadding = (2 + (indentLevel * 2)).toDouble();
@@ -251,6 +255,16 @@ class StoryDetail extends StatelessComponent {
           // Comment header
           Row(
             children: [
+              // Collapse/expand indicator in tree view
+              if (treeViewEnabled && hasReplies) ...[
+                Text(
+                  isCollapsed ? '▶ ' : '▼ ',
+                  style: TextStyle(
+                    color: isSelected ? Colors.brightYellow : Colors.yellow,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
               // Sort info (if active)
               if (sortMode != CommentSortMode.none) ...[
                 Text(

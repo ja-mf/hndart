@@ -68,6 +68,7 @@ class _HnAppState extends State<HnApp> {
   CommentSortMode _commentSortMode = CommentSortMode.none;
   bool _showSortDialog = false;
   bool _treeViewEnabled = false; // Toggle for tree view with indentation
+  Set<int> _collapsedCommentIds = {}; // Track collapsed comments in tree view
   final ScrollController _commentScrollController = ScrollController();
   final ScrollController _storyScrollController = ScrollController();
 
@@ -117,6 +118,7 @@ class _HnAppState extends State<HnApp> {
     setState(() {
       _isLoadingComments = true;
       _commentStack = [];
+      _collapsedCommentIds.clear(); // Clear collapsed state for new story
     });
     // Reset scroll position for new story
     _commentScrollController.jumpTo(0);
@@ -218,7 +220,43 @@ class _HnAppState extends State<HnApp> {
   Comment? get _selectedComment {
     final level = _currentLevel;
     if (level == null || level.comments.isEmpty) return null;
+    
+    if (_treeViewEnabled) {
+      // In tree view, flatten and get by index
+      final flatComments = _flattenCommentsForTreeView(level.comments);
+      if (level.selectedIndex >= 0 && level.selectedIndex < flatComments.length) {
+        return flatComments[level.selectedIndex].$1;
+      }
+      return null;
+    }
+    
     return level.comments[level.selectedIndex];
+  }
+
+  /// Flatten comments for tree view (respecting collapsed state)
+  List<(Comment, int)> _flattenCommentsForTreeView(List<Comment> comments, [int depth = 0]) {
+    final result = <(Comment, int)>[];
+    for (final comment in comments) {
+      result.add((comment, depth));
+      if (comment.replies.isNotEmpty && !_collapsedCommentIds.contains(comment.id)) {
+        result.addAll(_flattenCommentsForTreeView(comment.replies, depth + 1));
+      }
+    }
+    return result;
+  }
+
+  /// Toggle collapse state of selected comment
+  void _toggleCollapseComment() {
+    final comment = _selectedComment;
+    if (comment == null || comment.replies.isEmpty) return;
+    
+    setState(() {
+      if (_collapsedCommentIds.contains(comment.id)) {
+        _collapsedCommentIds.remove(comment.id);
+      } else {
+        _collapsedCommentIds.add(comment.id);
+      }
+    });
   }
 
   /// Sort a list of comments based on current sort mode
@@ -505,6 +543,15 @@ class _HnAppState extends State<HnApp> {
 
     // Back navigation (h, Left arrow, or Backspace)
     if (key == LogicalKey.keyH || key == LogicalKey.arrowLeft || key == LogicalKey.backspace) {
+      // In tree view, arrow left collapses the selected comment if it has replies and is expanded
+      if (_treeViewEnabled && key == LogicalKey.arrowLeft) {
+        final comment = _selectedComment;
+        if (comment != null && comment.replies.isNotEmpty && !_collapsedCommentIds.contains(comment.id)) {
+          _toggleCollapseComment();
+          return true;
+        }
+      }
+      
       // Try to go back up the comment stack first
       if (!_goBack()) {
         // If at top level, exit detail view
@@ -583,6 +630,11 @@ class _HnAppState extends State<HnApp> {
     final level = _currentLevel;
     if (level == null) return false;
 
+    // Get the maximum index based on view mode
+    final maxIndex = _treeViewEnabled
+        ? _flattenCommentsForTreeView(level.comments).length - 1
+        : level.comments.length - 1;
+
     // Comment navigation
     if (key == LogicalKey.arrowUp || key == LogicalKey.keyK) {
       if (level.selectedIndex > 0) {
@@ -598,7 +650,7 @@ class _HnAppState extends State<HnApp> {
     }
 
     if (key == LogicalKey.arrowDown || key == LogicalKey.keyJ) {
-      if (level.selectedIndex < level.comments.length - 1) {
+      if (level.selectedIndex < maxIndex) {
         final newIndex = level.selectedIndex + 1;
         setState(() {
           _commentStack[_commentStack.length - 1] = level.copyWith(
@@ -610,13 +662,24 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
 
-    // Enter, Right arrow, or l to drill into replies
+    // Enter, Right arrow, or l to drill into replies / expand in tree view
     if (key == LogicalKey.enter ||
         key == LogicalKey.arrowRight ||
         key == LogicalKey.keyL) {
       final comment = _selectedComment;
       if (comment != null && comment.replies.isNotEmpty) {
-        _drillIntoReplies();
+        if (_treeViewEnabled && key == LogicalKey.arrowRight) {
+          // In tree view, arrow right expands
+          if (_collapsedCommentIds.contains(comment.id)) {
+            _toggleCollapseComment();
+          }
+        } else if (_treeViewEnabled && key == LogicalKey.enter) {
+          // In tree view, enter drills into replies normally
+          _drillIntoReplies();
+        } else if (!_treeViewEnabled) {
+          // Not in tree view, drill into replies
+          _drillIntoReplies();
+        }
       }
       return true;
     }
@@ -825,6 +888,7 @@ class _HnAppState extends State<HnApp> {
               scrollController: _commentScrollController,
               sortMode: _commentSortMode,
               treeViewEnabled: _treeViewEnabled,
+              collapsedCommentIds: _collapsedCommentIds,
             )
           : StoryList(
               stories: _stories,
@@ -864,6 +928,7 @@ class _HnAppState extends State<HnApp> {
         scrollController: _commentScrollController,
         sortMode: _commentSortMode,
         treeViewEnabled: _treeViewEnabled,
+        collapsedCommentIds: _collapsedCommentIds,
       );
     }
 
@@ -900,7 +965,17 @@ class _HnAppState extends State<HnApp> {
       final canGoBack = _commentStack.length > 1;
       final hasUrl = _selectedStory != null && _selectedStory!.url != null;
 
-      if (hasReplies) {
+      if (_treeViewEnabled && hasReplies) {
+        // In tree view with replies, show expand/collapse hints
+        hints = hasUrl
+            ? 'j/k:Navigate  →:Expand  ←:Collapse  ⏎:Drill  h/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  q:Quit'
+            : 'j/k:Navigate  →:Expand  ←:Collapse  ⏎:Drill  h/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
+      } else if (_treeViewEnabled) {
+        // In tree view without replies on selected item
+        hints = hasUrl
+            ? 'j/k:Navigate  h/←/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
+            : 'j/k:Navigate  h/←/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
+      } else if (hasReplies) {
         hints = hasUrl
             ? 'j/k:Navigate  l/→:Replies  h/←/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
             : 'j/k:Navigate  l/→:Replies  h/←/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
