@@ -6,11 +6,13 @@ class ArticlePreview extends StatelessComponent {
   final ExtractedArticle? article;
   final bool isLoading;
   final ScrollController? scrollController;
+  final bool showHeader; // Whether to show title and URL
 
   const ArticlePreview({
     this.article,
     required this.isLoading,
     this.scrollController,
+    this.showHeader = true,
   });
 
   @override
@@ -68,7 +70,7 @@ class ArticlePreview extends StatelessComponent {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildHeader(),
+        if (showHeader) _buildHeader(),
         Expanded(child: _buildContent()),
       ],
     );

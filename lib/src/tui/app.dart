@@ -25,6 +25,13 @@ enum CommentSortMode {
   lastActivity, // Sort by last comment in tree (most recent first)
 }
 
+enum StorySortMode {
+  none, // Default: feed order
+  score, // Sort by points/score (highest first)
+  comments, // Sort by comment count (most first)
+  date, // Sort by date (newest first)
+}
+
 class HnApp extends StatefulComponent {
   @override
   State<HnApp> createState() => _HnAppState();
@@ -61,13 +68,18 @@ class _HnAppState extends State<HnApp> {
   bool _isLoading = true;
   String _searchQuery = '';
   Story? _selectedStory;
+  StorySortMode _storySortMode = StorySortMode.none;
+  bool _showStorySortDialog = false;
+  int _selectedStorySortOption = 0;
 
   // Comment state for detail view - hierarchical navigation
   List<CommentLevel> _commentStack = [];
   bool _isLoadingComments = true;
   CommentSortMode _commentSortMode = CommentSortMode.none;
   bool _showSortDialog = false;
+  int _selectedSortOption = 0; // Selected option in sort dialog
   bool _treeViewEnabled = false; // Toggle for tree view with indentation
+  Set<int> _collapsedCommentIds = {}; // Track collapsed comments in tree view
   final ScrollController _commentScrollController = ScrollController();
   final ScrollController _storyScrollController = ScrollController();
 
@@ -106,17 +118,44 @@ class _HnAppState extends State<HnApp> {
 
     final ids = await _client.fetchStoryIdsForFeed(_currentFeed);
     final stories = await _client.fetchStories(ids.take(75).toList());
+    final sortedStories = _sortStories(stories);
 
     setState(() {
-      _stories = stories;
+      _stories = sortedStories;
       _isLoading = false;
     });
+  }
+
+  /// Sort a list of stories based on current sort mode
+  List<Story> _sortStories(List<Story> stories) {
+    if (_storySortMode == StorySortMode.none) {
+      return stories;
+    }
+
+    final sorted = List<Story>.from(stories);
+
+    switch (_storySortMode) {
+      case StorySortMode.score:
+        sorted.sort((a, b) => b.score.compareTo(a.score));
+        break;
+      case StorySortMode.comments:
+        sorted.sort((a, b) => b.commentCount.compareTo(a.commentCount));
+        break;
+      case StorySortMode.date:
+        sorted.sort((a, b) => b.time.compareTo(a.time));
+        break;
+      case StorySortMode.none:
+        break;
+    }
+
+    return sorted;
   }
 
   Future<void> _loadComments(Story story) async {
     setState(() {
       _isLoadingComments = true;
       _commentStack = [];
+      _collapsedCommentIds.clear(); // Clear collapsed state for new story
     });
     // Reset scroll position for new story
     _commentScrollController.jumpTo(0);
@@ -218,7 +257,88 @@ class _HnAppState extends State<HnApp> {
   Comment? get _selectedComment {
     final level = _currentLevel;
     if (level == null || level.comments.isEmpty) return null;
+    
+    if (_treeViewEnabled) {
+      // In tree view, flatten and get by index
+      final flatComments = _flattenCommentsForTreeView(level.comments);
+      if (level.selectedIndex >= 0 && level.selectedIndex < flatComments.length) {
+        return flatComments[level.selectedIndex].$1;
+      }
+      return null;
+    }
+    
     return level.comments[level.selectedIndex];
+  }
+
+  /// Flatten comments for tree view (respecting collapsed state)
+  List<(Comment, int)> _flattenCommentsForTreeView(List<Comment> comments, [int depth = 0]) {
+    final result = <(Comment, int)>[];
+    for (final comment in comments) {
+      result.add((comment, depth));
+      if (comment.replies.isNotEmpty && !_collapsedCommentIds.contains(comment.id)) {
+        result.addAll(_flattenCommentsForTreeView(comment.replies, depth + 1));
+      }
+    }
+    return result;
+  }
+
+  /// Toggle collapse state of selected comment
+  void _toggleCollapseComment() {
+    final comment = _selectedComment;
+    if (comment == null || comment.replies.isEmpty) return;
+    
+    setState(() {
+      if (_collapsedCommentIds.contains(comment.id)) {
+        _collapsedCommentIds.remove(comment.id);
+      } else {
+        _collapsedCommentIds.add(comment.id);
+      }
+    });
+  }
+
+  /// Collect all comment IDs from a list recursively
+  Set<int> _collectAllCommentIds(List<Comment> comments) {
+    final ids = <int>{};
+    for (final comment in comments) {
+      ids.add(comment.id);
+      if (comment.replies.isNotEmpty) {
+        ids.addAll(_collectAllCommentIds(comment.replies));
+      }
+    }
+    return ids;
+  }
+
+  /// Expand all comments in tree view
+  void _expandAll() {
+    setState(() {
+      _collapsedCommentIds.clear();
+    });
+  }
+
+  /// Collapse all comments in tree view
+  void _collapseAll() {
+    final level = _currentLevel;
+    if (level == null) return;
+    
+    setState(() {
+      // Collect all comment IDs that have replies
+      final allIds = _collectAllCommentIds(level.comments);
+      final idsWithReplies = allIds.where((id) {
+        // Find comment by ID and check if it has replies
+        Comment? findComment(List<Comment> comments, int targetId) {
+          for (final comment in comments) {
+            if (comment.id == targetId) return comment;
+            final found = findComment(comment.replies, targetId);
+            if (found != null) return found;
+          }
+          return null;
+        }
+        final comment = findComment(level.comments, id);
+        return comment != null && comment.replies.isNotEmpty;
+      }).toSet();
+      
+      _collapsedCommentIds = idsWithReplies;
+    });
   }
 
   /// Sort a list of comments based on current sort mode
@@ -253,6 +373,8 @@ class _HnAppState extends State<HnApp> {
   void _showSortSelectionDialog() {
     setState(() {
       _showSortDialog = true;
+      // Set selected option to current sort mode
+      _selectedSortOption = _commentSortMode.index;
     });
   }
 
@@ -273,6 +395,28 @@ class _HnAppState extends State<HnApp> {
     });
     // Reset scroll to top after sorting
     _commentScrollController.jumpTo(0);
+  }
+
+  /// Show story sort selection dialog
+  void _showStorySortSelectionDialog() {
+    setState(() {
+      _showStorySortDialog = true;
+      // Set selected option to current sort mode
+      _selectedStorySortOption = _storySortMode.index;
+    });
+  }
+
+  /// Set story sort mode and apply to current stories
+  void _setStorySortMode(StorySortMode mode) {
+    setState(() {
+      _storySortMode = mode;
+      _showStorySortDialog = false;
+      // Re-sort stories
+      _stories = _sortStories(_stories);
+      _selectedIndex = 0;
+    });
+    // Reset scroll to top after sorting
+    _storyScrollController.jumpTo(0);
   }
 
   /// Drill into the selected comment's replies
@@ -379,6 +523,54 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
 
+    // Handle story sort dialog key events FIRST (before other handlers)
+    if (_showStorySortDialog) {
+      if (key == LogicalKey.escape) {
+        setState(() => _showStorySortDialog = false);
+        return true;
+      }
+      
+      // Arrow navigation in sort dialog
+      if (key == LogicalKey.arrowUp || key == LogicalKey.keyK) {
+        if (_selectedStorySortOption > 0) {
+          setState(() => _selectedStorySortOption--);
+        }
+        return true;
+      }
+      
+      if (key == LogicalKey.arrowDown || key == LogicalKey.keyJ) {
+        if (_selectedStorySortOption < StorySortMode.values.length - 1) {
+          setState(() => _selectedStorySortOption++);
+        }
+        return true;
+      }
+      
+      // Enter to select
+      if (key == LogicalKey.enter) {
+        _setStorySortMode(StorySortMode.values[_selectedStorySortOption]);
+        return true;
+      }
+      
+      // Legacy key bindings for direct selection
+      if (key == LogicalKey.keyN) {
+        _setStorySortMode(StorySortMode.none);
+        return true;
+      }
+      if (key == LogicalKey.keyP) {
+        _setStorySortMode(StorySortMode.score);
+        return true;
+      }
+      if (key == LogicalKey.keyC) {
+        _setStorySortMode(StorySortMode.comments);
+        return true;
+      }
+      if (key == LogicalKey.keyD) {
+        _setStorySortMode(StorySortMode.date);
+        return true;
+      }
+      return false;
+    }
+
     if (key == LogicalKey.arrowUp || key == LogicalKey.keyK) {
       if (_selectedIndex > 0) {
         setState(() => _selectedIndex--);
@@ -480,6 +672,12 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
 
+    // Show sort selection dialog
+    if (key == LogicalKey.keyS) {
+      _showStorySortSelectionDialog();
+      return true;
+    }
+
     // Right arrow or l enters detail view
     if (key == LogicalKey.arrowRight || key == LogicalKey.keyL) {
       if (_stories.isNotEmpty) {
@@ -498,13 +696,27 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
 
-    // In split preview, don't handle back navigation
-    if (inSplitPreview && (key == LogicalKey.keyH || key == LogicalKey.arrowLeft)) {
+    // In split preview, don't handle h key for back navigation (but allow arrow-left for tree collapse)
+    if (inSplitPreview && key == LogicalKey.keyH) {
       return false;
     }
 
-    // Back navigation (h or Left arrow)
-    if (key == LogicalKey.keyH || key == LogicalKey.arrowLeft) {
+    // Back navigation (h, Left arrow, or Backspace)
+    if (key == LogicalKey.keyH || key == LogicalKey.arrowLeft || key == LogicalKey.backspace) {
+      // In tree view, arrow left collapses the selected comment if it has replies and is expanded
+      if (_treeViewEnabled && key == LogicalKey.arrowLeft) {
+        final comment = _selectedComment;
+        if (comment != null && comment.replies.isNotEmpty && !_collapsedCommentIds.contains(comment.id)) {
+          _toggleCollapseComment();
+          return true;
+        }
+      }
+      
+      // In split preview, don't exit the preview with arrow-left
+      if (inSplitPreview && key == LogicalKey.arrowLeft) {
+        return false;
+      }
+      
       // Try to go back up the comment stack first
       if (!_goBack()) {
         // If at top level, exit detail view
@@ -545,6 +757,26 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
 
+    // Expand all in tree view (Shift+E or capital E)
+    if (key == LogicalKey.keyE && _treeViewEnabled) {
+      _expandAll();
+      return true;
+    }
+
+    // Collapse all in tree view (Shift+C or capital C) - only if not opening comment URL
+    if (key == LogicalKey.keyC && _treeViewEnabled) {
+      // First check if there's a selected comment - if so, this might be 'c' for comment URL
+      // But since we want Shift+C (capital C), we need to detect shift key
+      // For simplicity, let's use a different key: use 'X' for collapse all
+      return false; // Let the open comment handler below handle lowercase 'c'
+    }
+
+    // Collapse all in tree view (X key)
+    if (key == LogicalKey.keyX && _treeViewEnabled) {
+      _collapseAll();
+      return true;
+    }
+
     // Show sort selection dialog
     if (key == LogicalKey.keyS) {
       _showSortSelectionDialog();
@@ -557,6 +789,29 @@ class _HnAppState extends State<HnApp> {
         setState(() => _showSortDialog = false);
         return true;
       }
+      
+      // Arrow navigation in sort dialog
+      if (key == LogicalKey.arrowUp || key == LogicalKey.keyK) {
+        if (_selectedSortOption > 0) {
+          setState(() => _selectedSortOption--);
+        }
+        return true;
+      }
+      
+      if (key == LogicalKey.arrowDown || key == LogicalKey.keyJ) {
+        if (_selectedSortOption < CommentSortMode.values.length - 1) {
+          setState(() => _selectedSortOption++);
+        }
+        return true;
+      }
+      
+      // Enter to select
+      if (key == LogicalKey.enter) {
+        _setSortMode(CommentSortMode.values[_selectedSortOption]);
+        return true;
+      }
+      
+      // Legacy key bindings for direct selection
       if (key == LogicalKey.keyN) {
         _setSortMode(CommentSortMode.none);
         return true;
@@ -565,7 +820,7 @@ class _HnAppState extends State<HnApp> {
         _setSortMode(CommentSortMode.replies);
         return true;
       }
-      if (key == LogicalKey.keyT) {
+      if (key == LogicalKey.keyZ) { // Changed from T to avoid clash
         _setSortMode(CommentSortMode.treeSize);
         return true;
       }
@@ -583,6 +838,11 @@ class _HnAppState extends State<HnApp> {
     final level = _currentLevel;
     if (level == null) return false;
 
+    // Get the maximum index based on view mode
+    final maxIndex = _treeViewEnabled
+        ? _flattenCommentsForTreeView(level.comments).length - 1
+        : level.comments.length - 1;
+
     // Comment navigation
     if (key == LogicalKey.arrowUp || key == LogicalKey.keyK) {
       if (level.selectedIndex > 0) {
@@ -598,7 +858,7 @@ class _HnAppState extends State<HnApp> {
     }
 
     if (key == LogicalKey.arrowDown || key == LogicalKey.keyJ) {
-      if (level.selectedIndex < level.comments.length - 1) {
+      if (level.selectedIndex < maxIndex) {
         final newIndex = level.selectedIndex + 1;
         setState(() {
           _commentStack[_commentStack.length - 1] = level.copyWith(
@@ -610,13 +870,24 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
 
-    // Enter, Right arrow, or l to drill into replies
+    // Enter, Right arrow, or l to drill into replies / expand in tree view
     if (key == LogicalKey.enter ||
         key == LogicalKey.arrowRight ||
         key == LogicalKey.keyL) {
       final comment = _selectedComment;
       if (comment != null && comment.replies.isNotEmpty) {
-        _drillIntoReplies();
+        if (_treeViewEnabled && key == LogicalKey.arrowRight) {
+          // In tree view, arrow right expands
+          if (_collapsedCommentIds.contains(comment.id)) {
+            _toggleCollapseComment();
+          }
+        } else if (_treeViewEnabled && key == LogicalKey.enter) {
+          // In tree view, enter drills into replies normally
+          _drillIntoReplies();
+        } else if (!_treeViewEnabled) {
+          // Not in tree view, drill into replies
+          _drillIntoReplies();
+        }
       }
       return true;
     }
@@ -685,13 +956,21 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
 
-    // Exit preview (Escape, p, or h/←)
+    // Exit preview (Escape, p, or h) - but NOT arrow-left in split mode when left panel focused
     if (key == LogicalKey.escape ||
         key == LogicalKey.keyP ||
-        key == LogicalKey.keyH ||
-        key == LogicalKey.arrowLeft) {
+        key == LogicalKey.keyH) {
       _exitPreviewMode();
       return true;
+    }
+
+    // Arrow-left exits only in full mode or when preview panel is focused
+    if (key == LogicalKey.arrowLeft) {
+      if (_previewLayout == PreviewLayout.full || _previewPanelFocused) {
+        _exitPreviewMode();
+        return true;
+      }
+      // Otherwise, fall through to let detail view handle it
     }
 
     // In split mode, delegate to appropriate panel
@@ -786,6 +1065,7 @@ class _HnAppState extends State<HnApp> {
               ],
             ),
             if (_showSortDialog) _buildSortDialog(),
+            if (_showStorySortDialog) _buildStorySortDialog(),
           ],
         ),
       ),
@@ -810,6 +1090,7 @@ class _HnAppState extends State<HnApp> {
           article: _extractedArticle,
           isLoading: _isLoadingArticle,
           scrollController: _previewScrollController,
+          showHeader: _previousView != AppView.detail, // Hide header if from detail view
         );
       }
 
@@ -825,6 +1106,7 @@ class _HnAppState extends State<HnApp> {
               scrollController: _commentScrollController,
               sortMode: _commentSortMode,
               treeViewEnabled: _treeViewEnabled,
+              collapsedCommentIds: _collapsedCommentIds,
             )
           : StoryList(
               stories: _stories,
@@ -847,6 +1129,7 @@ class _HnAppState extends State<HnApp> {
               article: _extractedArticle,
               isLoading: _isLoadingArticle,
               scrollController: _previewScrollController,
+              showHeader: false, // Always hide header in split view
             ),
           ),
         ],
@@ -864,6 +1147,7 @@ class _HnAppState extends State<HnApp> {
         scrollController: _commentScrollController,
         sortMode: _commentSortMode,
         treeViewEnabled: _treeViewEnabled,
+        collapsedCommentIds: _collapsedCommentIds,
       );
     }
 
@@ -889,8 +1173,24 @@ class _HnAppState extends State<HnApp> {
     String hints;
     if (_currentView == AppView.preview) {
       if (_previewLayout == PreviewLayout.split) {
-        final focusedPanel = _previewPanelFocused ? 'Preview' : 'Comments';
-        hints = 'Tab:Switch($focusedPanel)  F:Fullscreen  h/←/Esc:Back  o:Open  q:Quit';
+        if (_previewPanelFocused) {
+          // Preview panel focused
+          hints = 'Tab:Comments  j/k:Scroll  F:Fullscreen  h/←/Esc:Back  o:Open  q:Quit';
+        } else {
+          // Comments panel focused
+          if (_previousView == AppView.detail && _treeViewEnabled) {
+            final hasReplies = _selectedComment != null && _selectedComment!.replies.isNotEmpty;
+            if (hasReplies) {
+              hints = 'Tab:Preview  →:Exp  ←:Col  e:ExpAll  x:ColAll  ⏎:Drill  t:Tree  s:Sort  o:Open  q:Quit';
+            } else {
+              hints = 'Tab:Preview  e:ExpAll  x:ColAll  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
+            }
+          } else if (_previousView == AppView.detail) {
+            hints = 'Tab:Preview  j/k:Nav  l/→:Replies  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
+          } else {
+            hints = 'Tab:Preview  j/k:Nav  l/→:Detail  o:Open  q:Quit';
+          }
+        }
       } else {
         hints = 'j/k:Scroll  F:Split  h/←/p/Esc:Back  o:Open  q:Quit';
       }
@@ -900,23 +1200,33 @@ class _HnAppState extends State<HnApp> {
       final canGoBack = _commentStack.length > 1;
       final hasUrl = _selectedStory != null && _selectedStory!.url != null;
 
-      if (hasReplies) {
+      if (_treeViewEnabled && hasReplies) {
+        // In tree view with replies, show expand/collapse hints
         hints = hasUrl
-            ? 'j/k:Navigate  l/→:Replies  h/←:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
-            : 'j/k:Navigate  l/→:Replies  h/←:Back  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
+            ? 'j/k:Nav  →:Exp  ←:Col  e:ExpAll  x:ColAll  ⏎:Drill  h/⌫:Back  t:Tree  s:Sort  p:Prev  o:Open  q:Quit'
+            : 'j/k:Nav  →:Exp  ←:Col  e:ExpAll  x:ColAll  ⏎:Drill  h/⌫:Back  t:Tree  s:Sort  o:Open  c:Comm  q:Quit';
+      } else if (_treeViewEnabled) {
+        // In tree view without replies on selected item
+        hints = hasUrl
+            ? 'j/k:Navigate  e:ExpandAll  x:CollapseAll  h/←/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
+            : 'j/k:Navigate  e:ExpandAll  x:CollapseAll  h/←/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
+      } else if (hasReplies) {
+        hints = hasUrl
+            ? 'j/k:Navigate  l/→:Replies  h/←/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
+            : 'j/k:Navigate  l/→:Replies  h/←/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
       } else if (canGoBack) {
         hints = hasUrl
-            ? 'j/k:Navigate  h/←:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
-            : 'j/k:Navigate  h/←:Back  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
+            ? 'j/k:Navigate  h/←/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
+            : 'j/k:Navigate  h/←/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
       } else {
         hints = hasUrl
-            ? 'j/k:Navigate  h/←:Stories  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
-            : 'j/k:Navigate  h/←:Stories  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
+            ? 'j/k:Navigate  h/←/⌫:Stories  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
+            : 'j/k:Navigate  h/←/⌫:Stories  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
       }
     } else if (_currentView == AppView.search) {
       hints = 'Enter:Submit  Esc:Cancel  j/k:Navigate  o:Open  q:Quit';
     } else {
-      hints = 'j/k:Navigate  l/→:Detail  p:Preview  o:Open  /:Search  r:Reload  q:Quit';
+      hints = 'j/k:Navigate  l/→:Detail  s:Sort  p:Preview  o:Open  /:Search  r:Reload  q:Quit';
     }
 
     return Container(
@@ -968,12 +1278,12 @@ class _HnAppState extends State<HnApp> {
             SizedBox(height: 1),
             _buildSortOption('N', CommentSortMode.none, getSortLabel),
             _buildSortOption('R', CommentSortMode.replies, getSortLabel),
-            _buildSortOption('T', CommentSortMode.treeSize, getSortLabel),
+            _buildSortOption('Z', CommentSortMode.treeSize, getSortLabel),
             _buildSortOption('D', CommentSortMode.date, getSortLabel),
             _buildSortOption('A', CommentSortMode.lastActivity, getSortLabel),
             SizedBox(height: 1),
             Text(
-              'Press ESC to cancel',
+              'j/k/↑/↓:Navigate  Enter:Select  ESC:Cancel',
               style: TextStyle(
                 color: Colors.grey,
                 fontWeight: FontWeight.dim,
@@ -990,20 +1300,26 @@ class _HnAppState extends State<HnApp> {
     CommentSortMode mode,
     String Function(CommentSortMode) getLabel,
   ) {
-    final isSelected = mode == _commentSortMode;
+    final isCurrentSort = mode == _commentSortMode;
+    final isHighlighted = mode.index == _selectedSortOption;
+    
     return Container(
       padding: EdgeInsets.symmetric(vertical: 0),
+      decoration: isHighlighted ? BoxDecoration(color: Colors.brightBlack) : null,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            '[',
-            style: TextStyle(color: Colors.grey),
+            isHighlighted ? '▶ [' : '  [',
+            style: TextStyle(
+              color: isHighlighted ? Colors.yellow : Colors.grey,
+              fontWeight: isHighlighted ? FontWeight.bold : FontWeight.normal,
+            ),
           ),
           Text(
             key,
             style: TextStyle(
-              color: Colors.cyan,
+              color: isHighlighted ? Colors.brightCyan : Colors.cyan,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -1014,11 +1330,114 @@ class _HnAppState extends State<HnApp> {
           Text(
             getLabel(mode),
             style: TextStyle(
-              color: isSelected ? Colors.brightGreen : Colors.white,
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+              color: isCurrentSort ? Colors.brightGreen : (isHighlighted ? Colors.white : Color.defaultColor),
+              fontWeight: isCurrentSort ? FontWeight.bold : (isHighlighted ? FontWeight.bold : FontWeight.normal),
             ),
           ),
-          if (isSelected)
+          if (isCurrentSort)
+            Text(
+              ' ✓',
+              style: TextStyle(color: Colors.brightGreen),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Component _buildStorySortDialog() {
+    String getSortLabel(StorySortMode mode) {
+      switch (mode) {
+        case StorySortMode.none:
+          return 'None (feed order)';
+        case StorySortMode.score:
+          return 'Score/Points (highest first)';
+        case StorySortMode.comments:
+          return 'Comments (most discussed)';
+        case StorySortMode.date:
+          return 'Date (newest first)';
+      }
+    }
+
+    return Center(
+      child: Container(
+        padding: EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          color: Colors.black,
+          border: BoxBorder.all(
+            style: BoxBorderStyle.rounded,
+            color: Colors.yellow,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Sort Stories By:',
+              style: TextStyle(
+                color: Colors.yellow,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            SizedBox(height: 1),
+            _buildStorySortOption('N', StorySortMode.none, getSortLabel),
+            _buildStorySortOption('P', StorySortMode.score, getSortLabel),
+            _buildStorySortOption('C', StorySortMode.comments, getSortLabel),
+            _buildStorySortOption('D', StorySortMode.date, getSortLabel),
+            SizedBox(height: 1),
+            Text(
+              'j/k/↑/↓:Navigate  Enter:Select  ESC:Cancel',
+              style: TextStyle(
+                color: Colors.grey,
+                fontWeight: FontWeight.dim,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Component _buildStorySortOption(
+    String key,
+    StorySortMode mode,
+    String Function(StorySortMode) getLabel,
+  ) {
+    final isCurrentSort = mode == _storySortMode;
+    final isHighlighted = mode.index == _selectedStorySortOption;
+    
+    return Container(
+      padding: EdgeInsets.symmetric(vertical: 0),
+      decoration: isHighlighted ? BoxDecoration(color: Colors.brightBlack) : null,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            isHighlighted ? '▶ [' : '  [',
+            style: TextStyle(
+              color: isHighlighted ? Colors.yellow : Colors.grey,
+              fontWeight: isHighlighted ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+          Text(
+            key,
+            style: TextStyle(
+              color: isHighlighted ? Colors.brightCyan : Colors.cyan,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          Text(
+            '] ',
+            style: TextStyle(color: Colors.grey),
+          ),
+          Text(
+            getLabel(mode),
+            style: TextStyle(
+              color: isCurrentSort ? Colors.brightGreen : (isHighlighted ? Colors.white : Color.defaultColor),
+              fontWeight: isCurrentSort ? FontWeight.bold : (isHighlighted ? FontWeight.bold : FontWeight.normal),
+            ),
+          ),
+          if (isCurrentSort)
             Text(
               ' ✓',
               style: TextStyle(color: Colors.brightGreen),
