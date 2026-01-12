@@ -3,6 +3,7 @@ class ExtractedArticle {
   final String title;
   final String content; // HTML content from rdrview
   final String markdown; // Converted markdown
+  final String rendered; // Glow-rendered output with ANSI colors
   final DateTime extractedAt;
   final bool success;
   final String? error;
@@ -12,6 +13,7 @@ class ExtractedArticle {
     required this.title,
     required this.content,
     required this.markdown,
+    required this.rendered,
     required this.extractedAt,
     this.success = true,
     this.error,
@@ -23,6 +25,7 @@ class ExtractedArticle {
       title: 'Error',
       content: '',
       markdown: '',
+      rendered: '',
       extractedAt: DateTime.now(),
       success: false,
       error: error,

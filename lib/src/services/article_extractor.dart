@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:html/parser.dart' as html_parser;
 import 'package:html2md/html2md.dart' as html2md;
@@ -55,11 +56,15 @@ class ArticleExtractor {
       // Convert HTML to Markdown
       final markdown = html2md.convert(htmlContent);
 
+      // Render with glow for styled output
+      final rendered = await renderWithGlow(markdown);
+
       return ExtractedArticle(
         url: url,
         title: title,
         content: htmlContent,
         markdown: markdown,
+        rendered: rendered,
         extractedAt: DateTime.now(),
       );
     } catch (e) {
@@ -67,6 +72,36 @@ class ArticleExtractor {
         url,
         'Extraction failed: $e',
       );
+    }
+  }
+
+  /// Render markdown with glow for styled output
+  Future<String> renderWithGlow(String markdown, {int width = 80}) async {
+    try {
+      // Start glow process
+      final process = await Process.start(
+        'glow',
+        ['-s', 'dark', '-w', width.toString()],
+        runInShell: true,
+      );
+
+      // Write markdown to stdin
+      process.stdin.write(markdown);
+      await process.stdin.close();
+
+      // Read output
+      final output = await process.stdout.transform(utf8.decoder).join();
+      final exitCode = await process.exitCode;
+
+      if (exitCode == 0) {
+        return output;
+      }
+
+      // Fallback to plain markdown if glow fails
+      return markdown;
+    } catch (e) {
+      // Glow not available, return plain markdown
+      return markdown;
     }
   }
 

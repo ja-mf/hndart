@@ -15,6 +15,8 @@ import 'story_list.dart';
 
 enum AppView { list, detail, search, preview }
 
+enum PreviewLayout { full, split }
+
 enum CommentSortMode {
   none, // Default: no sorting (API order)
   replies, // Sort by direct reply count
@@ -65,6 +67,7 @@ class _HnAppState extends State<HnApp> {
   bool _isLoadingComments = true;
   CommentSortMode _commentSortMode = CommentSortMode.none;
   bool _showSortDialog = false;
+  bool _treeViewEnabled = false; // Toggle for tree view with indentation
   final ScrollController _commentScrollController = ScrollController();
   final ScrollController _storyScrollController = ScrollController();
 
@@ -73,6 +76,8 @@ class _HnAppState extends State<HnApp> {
   ExtractedArticle? _extractedArticle;
   bool _isLoadingArticle = false;
   AppView? _previousView; // To return to previous view
+  PreviewLayout _previewLayout = PreviewLayout.split; // Default to split view
+  bool _previewPanelFocused = false; // Which panel has focus in split mode
   final ScrollController _previewScrollController = ScrollController();
 
   @override
@@ -142,6 +147,27 @@ class _HnAppState extends State<HnApp> {
     _loadComments(story);
   }
 
+  /// Load preview for current story (split mode navigation)
+  Future<void> _loadPreviewForCurrentStory() async {
+    if (_selectedStory == null || _selectedStory!.url == null) {
+      return;
+    }
+
+    setState(() {
+      _isLoadingArticle = true;
+      _extractedArticle = null;
+    });
+    _previewScrollController.jumpTo(0);
+
+    // Extract article in background
+    final article = await _articleExtractor.extract(_selectedStory!.url!);
+
+    setState(() {
+      _extractedArticle = article;
+      _isLoadingArticle = false;
+    });
+  }
+
   /// Enter article preview mode
   Future<void> _enterPreviewMode() async {
     if (_selectedStory == null || _selectedStory!.url == null) {
@@ -153,6 +179,7 @@ class _HnAppState extends State<HnApp> {
       _currentView = AppView.preview;
       _isLoadingArticle = true;
       _extractedArticle = null;
+      _previewPanelFocused = false; // Start with left panel focused
     });
     _previewScrollController.jumpTo(0);
 
@@ -171,6 +198,15 @@ class _HnAppState extends State<HnApp> {
       _currentView = _previousView ?? AppView.detail;
       _previousView = null;
       _extractedArticle = null;
+    });
+  }
+
+  /// Toggle preview layout (full/split)
+  void _togglePreviewLayout() {
+    setState(() {
+      _previewLayout = _previewLayout == PreviewLayout.full
+          ? PreviewLayout.split
+          : PreviewLayout.full;
     });
   }
 
@@ -336,7 +372,7 @@ class _HnAppState extends State<HnApp> {
     return false;
   }
 
-  bool _handleListKeyEvent(LogicalKey key) {
+  bool _handleListKeyEvent(LogicalKey key, {bool inSplitPreview = false}) {
     // Quit
     if (key == LogicalKey.escape || key == LogicalKey.keyQ) {
       shutdownApp();
@@ -347,6 +383,15 @@ class _HnAppState extends State<HnApp> {
       if (_selectedIndex > 0) {
         setState(() => _selectedIndex--);
         _storyScrollController.ensureIndexVisible(index: _selectedIndex);
+
+        // Update preview if in split mode
+        if (inSplitPreview && _stories.isNotEmpty) {
+          final story = _stories[_selectedIndex];
+          if (story.url != null) {
+            setState(() => _selectedStory = story);
+            _loadPreviewForCurrentStory();
+          }
+        }
       }
       return true;
     }
@@ -355,6 +400,15 @@ class _HnAppState extends State<HnApp> {
       if (_selectedIndex < _stories.length - 1) {
         setState(() => _selectedIndex++);
         _storyScrollController.ensureIndexVisible(index: _selectedIndex);
+
+        // Update preview if in split mode
+        if (inSplitPreview && _stories.isNotEmpty) {
+          final story = _stories[_selectedIndex];
+          if (story.url != null) {
+            setState(() => _selectedStory = story);
+            _loadPreviewForCurrentStory();
+          }
+        }
       }
       return true;
     }
@@ -373,6 +427,18 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
 
+    // Preview article
+    if (key == LogicalKey.keyP) {
+      if (_stories.isNotEmpty) {
+        final story = _stories[_selectedIndex];
+        if (story.url != null) {
+          setState(() => _selectedStory = story);
+          _enterPreviewMode();
+        }
+      }
+      return true;
+    }
+
     if (key == LogicalKey.slash) {
       setState(() {
         _currentView = AppView.search;
@@ -382,7 +448,7 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
 
-    if (key == LogicalKey.tab) {
+    if (key == LogicalKey.tab && !inSplitPreview) {
       _nextFeed();
       return true;
     }
@@ -425,11 +491,16 @@ class _HnAppState extends State<HnApp> {
     return false;
   }
 
-  bool _handleDetailKeyEvent(LogicalKey key) {
+  bool _handleDetailKeyEvent(LogicalKey key, {bool inSplitPreview = false}) {
     // Quit
     if (key == LogicalKey.escape || key == LogicalKey.keyQ) {
       shutdownApp();
       return true;
+    }
+
+    // In split preview, don't handle back navigation
+    if (inSplitPreview && (key == LogicalKey.keyH || key == LogicalKey.arrowLeft)) {
+      return false;
     }
 
     // Back navigation (h or Left arrow)
@@ -465,6 +536,12 @@ class _HnAppState extends State<HnApp> {
       if (_selectedStory != null && _selectedStory!.url != null) {
         _enterPreviewMode();
       }
+      return true;
+    }
+
+    // Toggle tree view
+    if (key == LogicalKey.keyT) {
+      setState(() => _treeViewEnabled = !_treeViewEnabled);
       return true;
     }
 
@@ -596,6 +673,18 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
 
+    // Toggle fullscreen (F key)
+    if (key == LogicalKey.keyF) {
+      _togglePreviewLayout();
+      return true;
+    }
+
+    // Tab to switch focus between panels in split mode
+    if (key == LogicalKey.tab && _previewLayout == PreviewLayout.split) {
+      setState(() => _previewPanelFocused = !_previewPanelFocused);
+      return true;
+    }
+
     // Exit preview (Escape, p, or h/←)
     if (key == LogicalKey.escape ||
         key == LogicalKey.keyP ||
@@ -605,19 +694,46 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
 
-    // Scroll navigation
-    if (key == LogicalKey.arrowUp || key == LogicalKey.keyK) {
-      final currentScroll = _previewScrollController.offset;
-      if (currentScroll > 0) {
-        _previewScrollController.jumpTo((currentScroll - 3).clamp(0, double.infinity));
-      }
-      return true;
-    }
+    // In split mode, delegate to appropriate panel
+    if (_previewLayout == PreviewLayout.split) {
+      if (_previewPanelFocused) {
+        // Preview panel focused - handle preview scrolling
+        if (key == LogicalKey.arrowUp || key == LogicalKey.keyK) {
+          final currentScroll = _previewScrollController.offset;
+          if (currentScroll > 0) {
+            _previewScrollController.jumpTo((currentScroll - 3).clamp(0, double.infinity));
+          }
+          return true;
+        }
 
-    if (key == LogicalKey.arrowDown || key == LogicalKey.keyJ) {
-      final currentScroll = _previewScrollController.offset;
-      _previewScrollController.jumpTo(currentScroll + 3);
-      return true;
+        if (key == LogicalKey.arrowDown || key == LogicalKey.keyJ) {
+          final currentScroll = _previewScrollController.offset;
+          _previewScrollController.jumpTo(currentScroll + 3);
+          return true;
+        }
+      } else {
+        // Left panel focused - delegate to previous view handler
+        if (_previousView == AppView.detail) {
+          return _handleDetailKeyEvent(key, inSplitPreview: true);
+        } else if (_previousView == AppView.list) {
+          return _handleListKeyEvent(key, inSplitPreview: true);
+        }
+      }
+    } else {
+      // Full screen mode - normal preview scrolling
+      if (key == LogicalKey.arrowUp || key == LogicalKey.keyK) {
+        final currentScroll = _previewScrollController.offset;
+        if (currentScroll > 0) {
+          _previewScrollController.jumpTo((currentScroll - 3).clamp(0, double.infinity));
+        }
+        return true;
+      }
+
+      if (key == LogicalKey.arrowDown || key == LogicalKey.keyJ) {
+        final currentScroll = _previewScrollController.offset;
+        _previewScrollController.jumpTo(currentScroll + 3);
+        return true;
+      }
     }
 
     // Open article in browser
@@ -688,10 +804,52 @@ class _HnAppState extends State<HnApp> {
 
   Component _buildContent() {
     if (_currentView == AppView.preview) {
-      return ArticlePreview(
-        article: _extractedArticle,
-        isLoading: _isLoadingArticle,
-        scrollController: _previewScrollController,
+      // Full screen preview
+      if (_previewLayout == PreviewLayout.full) {
+        return ArticlePreview(
+          article: _extractedArticle,
+          isLoading: _isLoadingArticle,
+          scrollController: _previewScrollController,
+        );
+      }
+
+      // Split view: previous view on left, preview on right
+      final leftView = _previousView == AppView.detail && _selectedStory != null
+          ? StoryDetail(
+              story: _selectedStory!,
+              comments: _currentLevel?.comments ?? [],
+              selectedCommentIndex: _currentLevel?.selectedIndex ?? 0,
+              isLoadingComments: _isLoadingComments,
+              depth: _commentStack.length - 1,
+              parentComment: _currentLevel?.parentComment,
+              scrollController: _commentScrollController,
+              sortMode: _commentSortMode,
+              treeViewEnabled: _treeViewEnabled,
+            )
+          : StoryList(
+              stories: _stories,
+              selectedIndex: _selectedIndex,
+              isLoading: _isLoading,
+              scrollController: _storyScrollController,
+            );
+
+      return Row(
+        children: [
+          Expanded(child: leftView),
+          Container(
+            width: 1,
+            decoration: BoxDecoration(
+              color: Colors.grey,
+            ),
+          ),
+          Expanded(
+            child: ArticlePreview(
+              article: _extractedArticle,
+              isLoading: _isLoadingArticle,
+              scrollController: _previewScrollController,
+            ),
+          ),
+        ],
       );
     }
 
@@ -705,6 +863,7 @@ class _HnAppState extends State<HnApp> {
         parentComment: _currentLevel?.parentComment,
         scrollController: _commentScrollController,
         sortMode: _commentSortMode,
+        treeViewEnabled: _treeViewEnabled,
       );
     }
 
@@ -729,7 +888,12 @@ class _HnAppState extends State<HnApp> {
   Component _buildStatusBar() {
     String hints;
     if (_currentView == AppView.preview) {
-      hints = 'j/k:Scroll  h/←/p/Esc:Back  o:Open  q:Quit';
+      if (_previewLayout == PreviewLayout.split) {
+        final focusedPanel = _previewPanelFocused ? 'Preview' : 'Comments';
+        hints = 'Tab:Switch($focusedPanel)  F:Fullscreen  h/←/Esc:Back  o:Open  q:Quit';
+      } else {
+        hints = 'j/k:Scroll  F:Split  h/←/p/Esc:Back  o:Open  q:Quit';
+      }
     } else if (_currentView == AppView.detail) {
       final hasReplies =
           _selectedComment != null && _selectedComment!.replies.isNotEmpty;
@@ -738,21 +902,21 @@ class _HnAppState extends State<HnApp> {
 
       if (hasReplies) {
         hints = hasUrl
-            ? 'j/k:Navigate  l/→:Replies  h/←:Back  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
-            : 'j/k:Navigate  l/→:Replies  h/←:Back  s:Sort  o:Open  c:Comment  q:Quit';
+            ? 'j/k:Navigate  l/→:Replies  h/←:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
+            : 'j/k:Navigate  l/→:Replies  h/←:Back  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
       } else if (canGoBack) {
         hints = hasUrl
-            ? 'j/k:Navigate  h/←:Back  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
-            : 'j/k:Navigate  h/←:Back  s:Sort  o:Open  c:Comment  q:Quit';
+            ? 'j/k:Navigate  h/←:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
+            : 'j/k:Navigate  h/←:Back  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
       } else {
         hints = hasUrl
-            ? 'j/k:Navigate  h/←:Stories  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
-            : 'j/k:Navigate  h/←:Stories  s:Sort  o:Open  c:Comment  q:Quit';
+            ? 'j/k:Navigate  h/←:Stories  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
+            : 'j/k:Navigate  h/←:Stories  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
       }
     } else if (_currentView == AppView.search) {
       hints = 'Enter:Submit  Esc:Cancel  j/k:Navigate  o:Open  q:Quit';
     } else {
-      hints = 'j/k:Navigate  l/→:Detail  o:Open  /:Search  r:Reload  q:Quit';
+      hints = 'j/k:Navigate  l/→:Detail  p:Preview  o:Open  /:Search  r:Reload  q:Quit';
     }
 
     return Container(

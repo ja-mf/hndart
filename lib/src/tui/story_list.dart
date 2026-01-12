@@ -20,7 +20,13 @@ class StoryList extends StatelessComponent {
     final storyTime = DateTime.fromMillisecondsSinceEpoch(unixTimestamp * 1000);
     final diff = now.difference(storyTime);
 
-    if (diff.inDays > 0) {
+    if (diff.inDays >= 365) {
+      final years = (diff.inDays / 365).floor();
+      return '${years}y';
+    } else if (diff.inDays >= 30) {
+      final months = (diff.inDays / 30).floor();
+      return '${months}mo';
+    } else if (diff.inDays > 0) {
       return '${diff.inDays}d';
     } else if (diff.inHours > 0) {
       return '${diff.inHours}h';
@@ -29,6 +35,22 @@ class StoryList extends StatelessComponent {
     } else {
       return 'now';
     }
+  }
+
+  /// Check if story is "hot" (high score + recent)
+  bool _isHot(Story story) {
+    final now = DateTime.now();
+    final storyTime = DateTime.fromMillisecondsSinceEpoch(story.time * 1000);
+    final hoursSincePost = now.difference(storyTime).inHours;
+
+    // Hot if: posted in last 12 hours with 50+ score, or last 24h with 100+ score
+    return (hoursSincePost <= 12 && story.score >= 50) ||
+           (hoursSincePost <= 24 && story.score >= 100);
+  }
+
+  /// Check if story has high engagement (lots of comments)
+  bool _hasHighEngagement(Story story) {
+    return story.commentCount >= 50;
   }
 
   @override
@@ -52,6 +74,9 @@ class StoryList extends StatelessComponent {
         final story = stories[index];
         final isSelected = index == selectedIndex;
 
+        final hot = _isHot(story);
+        final highEngagement = _hasHighEngagement(story);
+
         return Container(
           padding: EdgeInsets.symmetric(horizontal: 1),
           decoration: isSelected
@@ -59,6 +84,7 @@ class StoryList extends StatelessComponent {
               : null,
           child: Row(
             children: [
+              // Index
               SizedBox(
                 width: 4,
                 child: Text(
@@ -69,15 +95,26 @@ class StoryList extends StatelessComponent {
                   ),
                 ),
               ),
+              // Hot indicator
+              if (hot)
+                Text(
+                  '🔥',
+                  style: TextStyle(
+                    color: isSelected ? Colors.brightRed : Colors.red,
+                  ),
+                ),
+              // Score
               SizedBox(
-                width: 5,
+                width: hot ? 4 : 5,
                 child: Text(
                   '${story.score}',
                   style: TextStyle(
-                    color: isSelected ? Colors.white : Colors.yellow,
+                    color: isSelected ? Colors.white : (hot ? Colors.brightYellow : Colors.yellow),
+                    fontWeight: hot ? FontWeight.bold : FontWeight.normal,
                   ),
                 ),
               ),
+              // Title
               Expanded(
                 child: Text(
                   story.title,
@@ -89,8 +126,17 @@ class StoryList extends StatelessComponent {
                   ),
                 ),
               ),
+              // High engagement indicator
+              if (highEngagement)
+                Text(
+                  '💬',
+                  style: TextStyle(
+                    color: isSelected ? Colors.brightCyan : Colors.cyan,
+                  ),
+                ),
+              // Comment count
               SizedBox(
-                width: 8,
+                width: highEngagement ? 7 : 8,
                 child: Text(
                   '${story.commentCount}c',
                   style: TextStyle(
@@ -99,6 +145,7 @@ class StoryList extends StatelessComponent {
                   ),
                 ),
               ),
+              // Time
               SizedBox(
                 width: 5,
                 child: Text(

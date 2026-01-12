@@ -100,11 +100,8 @@ class ArticlePreview extends StatelessComponent {
   }
 
   Component _buildContent() {
-    // Display the markdown content using glow-rendered output
-    // For now, we'll show the raw markdown in the terminal
-    // In the next step, we'll integrate actual glow rendering
-
-    final lines = article!.markdown.split('\n');
+    // Display glow-rendered content with ANSI colors
+    final lines = article!.rendered.split('\n');
 
     return ListView.builder(
       controller: scrollController,
