@@ -106,12 +106,210 @@
    - [X] Error handling for failed extractions
    - [X] Efficient scrolling with ListView.builder
 
+** DONE Split-Screen Layout
+   CLOSED: [2026-01-12 Sun]
+   - [X] Added 'v' key to toggle full/split preview layout
+   - [X] Split view shows previous content (list/comments) on left
+   - [X] Article preview on right half of screen
+   - [X] Works from both list and detail views
+   - [X] Seamless switching without losing context
+
+** DONE Better Date Formatting
+   CLOSED: [2026-01-12 Sun]
+   - [X] 30+ days shown as months (e.g., "2mo", "11mo")
+   - [X] 365+ days shown as years (e.g., "1y", "3y")
+   - [X] Applied everywhere: story list, comments, activity times
+   - [X] More readable for older content
+
+** DONE Tree View for Comments
+   CLOSED: [2026-01-12 Sun]
+   - [X] Press 't' to toggle tree structure view
+   - [X] Flattens all nested comments with indentation
+   - [X] Modest indentation: 2 spaces per nesting level
+   - [X] Maintains current sort mode when toggled
+   - [X] Easy overview of entire discussion structure
+
 ** TODO Future Enhancements
    - [ ] Cache extracted articles to disk for offline access
-   - [ ] Integrate glow binary for styled markdown rendering
    - [ ] Add reading time estimate
    - [ ] Support for saving articles to favorites
    - [ ] Export article as markdown file
+
+** TODO Glow Rendering Research
+   SCHEDULED: <2026-01-12 Sun>
+   :PROPERTIES:
+   :CATEGORY: Technical Research
+   :END:
+
+*** Problem Assessment
+    - Glow outputs beautiful ANSI-styled markdown with colors and formatting
+    - Nocterm's Text widget does NOT natively parse/render ANSI escape codes
+    - ANSI codes display literally as text (e.g., [;3m, [;1m) instead of styling
+    - Setting TextStyle(color: ...) overrides any ANSI codes anyway
+
+*** Potential Solutions Evaluated
+    1. Write ANSI escape code parser
+       - Parse sequences like \033[1m (bold), \033[3m (italic), \033[38;5;Nm (colors)
+       - Map to nocterm TextStyle properties
+       - Split text into multiple Text widgets with different styles
+       - Complexity: ~200+ lines of parsing code
+       - Pros: Full glow rendering support
+       - Cons: High complexity, maintenance burden, edge cases
+
+    2. Use plain markdown (temporary solution)
+       - Simple, works now
+       - Readable but lacks visual hierarchy
+       - Cons: Less aesthetically pleasing
+
+    3. Simple markdown parser with TextStyle (CURRENT)
+       - Parse basic markdown: # headers, **bold**, `code`, [links](url)
+       - Apply nocterm TextStyle directly
+       - Complexity: ~100-150 lines
+       - Pros: Good visual hierarchy, maintainable, no external deps
+       - Cons: Won't match glow's full styling
+
+*** Future Research Directions
+    - Check if nocterm adds ANSI support in future versions
+    - Consider contributing ANSI parsing to nocterm upstream
+    - Explore alternative TUI frameworks with native ANSI support
+    - Investigate if Kitty graphics protocol could help with styling
+    - Benchmark performance of ANSI parsing vs simple markdown parsing
+
+*** Decision
+    Using simple markdown parser (option 3) for now
+    Keeping glow code for potential future use
+    Document this research for future contributors
+
+** TODO Kitty Graphics Protocol for Images
+   :PROPERTIES:
+   :CATEGORY: Technical Research
+   :END:
+
+*** Overview
+    - Kitty terminal supports inline image display via escape sequences
+    - Could display images from markdown ![alt](url) syntax
+    - Images would appear inline in article previews
+
+*** Implementation Complexity
+    - Need to download image from URL
+    - Encode image as base64
+    - Send Kitty graphics protocol escape sequence
+    - Handle image sizing and placement
+    - Fallback for non-Kitty terminals
+
+*** Current Status
+    - Image lines detected and shown as [Image: url] placeholder
+    - Full implementation deferred to future research
+    - Requires testing in Kitty terminal
+    - May need conditional support based on terminal type
+
+*** Resources
+    - Kitty graphics protocol: https://sw.kovidgoyal.net/kitty/graphics-protocol/
+    - Escape sequence format: \033_Ga=T,f=100,t=d;<base64>\033\\
+    - Consider using existing Dart image libraries
+
+* TODO Search and Filter Implementation
+  :PROPERTIES:
+  :CATEGORY: Features
+  :END:
+
+** TODO Design Search/Filter UI
+   - Create search input component with TextField
+   - Search bar appears at top of view when activated
+   - Show search query and match count
+   - Clear visual indication when filter is active
+   - Keyboard shortcut to toggle search mode (e.g., '/')
+
+** TODO Implement Story List Filtering
+   - Filter stories by title, author, or URL
+   - Live filtering as user types
+   - Show only matching stories in list
+   - Highlight matched text in yellow/cyan
+   - Display count: "5 of 75 stories"
+   - Clear filter with Esc or backspace on empty query
+
+** TODO Implement Comment Filtering
+   - Filter comments by author or text content
+   - Option 1: Show only matching comments (collapse non-matches)
+   - Option 2: Highlight matches but show all (like live grep)
+   - Navigate between matches with n/N keys
+   - Show match position: "Match 3 of 12"
+   - Preserve tree structure when filtering
+
+** TODO Implement Article Preview Search
+   - Search within article preview text
+   - Highlight all occurrences of search term
+   - Jump between matches with n/N
+   - Show current match position in status bar
+   - Case-insensitive by default, toggle with flag
+
+** TODO Text Highlighting
+   - Highlight matched text with distinct color (yellow bg?)
+   - Support multiple match highlighting
+   - Handle partial word matches
+   - Efficient rendering (don't slow down on large texts)
+   - Clear highlighting when search is cleared
+
+** TODO Search State Management
+   - Persist search query across navigation
+   - Option to clear search when changing views
+   - Remember last search query per view type
+   - Search history (up/down arrows in search input)
+   - Quick search: press '/' to activate, type, instant filter
+
+** TODO Advanced Search Features (Optional)
+   - Regex support with flag (e.g., '/r' prefix)
+   - Case-sensitive search toggle
+   - Whole word matching
+   - Search within specific fields (title:, author:, etc.)
+   - Date range filtering
+   - Score/points threshold filtering
+
+** TODO Performance Optimization
+   - Debounce search input for live filtering
+   - Incremental search for large comment threads
+   - Cache filter results
+   - Efficient text highlighting algorithm
+   - Handle very long texts gracefully
+
+* TODO UI/UX Fixes and Improvements
+  :PROPERTIES:
+  :CATEGORY: Features
+  :END:
+
+** DONE Fix Comment Display Truncation
+   CLOSED: [2026-01-12 Sun]
+   - [X] Remove 500-character truncation limit
+   - [X] Display comments in full length
+   - [X] Prepare for future "see more" feature
+
+** DONE Add Backspace as Back Navigation
+   CLOSED: [2026-01-12 Sun]
+   - [X] Support backspace in detail view to go back to list
+   - [X] Support backspace in nested comments to go up one level
+   - [X] Mirror arrow-left behavior
+
+** DONE Improve Tree View Navigation
+   CLOSED: [2026-01-12 Sun]
+   - [X] Add arrow-right to expand subtree when in tree view
+   - [X] Add arrow-left to collapse subtree when in tree view  
+   - [X] Keep enter for opening tree normally
+   - [X] Add visual indicators for collapse state
+
+** DONE Fix Sort Dialog Conflicts
+   CLOSED: [2026-01-12 Sun]
+   - [X] Change tree sort key from 'T' to 'Z' to avoid clash with tree view toggle
+   - [X] Make sort dialog navigable with arrow keys
+   - [X] Make sort dialog selectable like a menu
+   - [X] Update status bar hints and dialog text
+
+** DONE Add Sorting to Story List
+   CLOSED: [2026-01-12 Sun]
+   - [X] Implement sort mode for story list
+   - [X] Support sort by score, date, comments
+   - [X] Add 's' key for sort dialog in list view
+   - [X] Share sort dialog component pattern
+   - [X] Arrow navigation in story sort dialog
 
 * BACKLOG Future Improvements
   :PROPERTIES:

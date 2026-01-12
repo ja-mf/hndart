@@ -1,6 +1,7 @@
 import 'package:nocterm/nocterm.dart';
 
 import '../models/extracted_article.dart';
+import 'markdown_renderer.dart';
 
 class ArticlePreview extends StatelessComponent {
   final ExtractedArticle? article;
@@ -28,7 +29,7 @@ class ArticlePreview extends StatelessComponent {
             ),
             SizedBox(height: 1),
             Text(
-              'Using rdrview + html2md',
+              'Using rdrview + markdown renderer',
               style: TextStyle(color: Colors.grey, fontWeight: FontWeight.dim),
             ),
           ],
@@ -102,17 +103,30 @@ class ArticlePreview extends StatelessComponent {
   }
 
   Component _buildContent() {
-    // Display markdown content (glow rendering disabled due to ANSI parsing complexity)
-    // Plain markdown is clean and readable in terminal
+    // Display styled markdown content
     final lines = article!.markdown.split('\n');
 
     return ListView.builder(
       controller: scrollController,
       itemCount: lines.length,
       itemBuilder: (context, index) {
+        final line = lines[index];
+        
+        // Skip image lines for now (Kitty protocol needs research)
+        if (MarkdownRenderer.isImageLine(line)) {
+          final url = MarkdownRenderer.extractImageUrl(line);
+          return Container(
+            padding: EdgeInsets.symmetric(horizontal: 2),
+            child: Text(
+              '[Image: $url]',
+              style: TextStyle(color: Colors.magenta, fontWeight: FontWeight.dim),
+            ),
+          );
+        }
+        
         return Container(
           padding: EdgeInsets.symmetric(horizontal: 2),
-          child: Text(lines[index]),
+          child: MarkdownRenderer.renderLine(line),
         );
       },
     );
