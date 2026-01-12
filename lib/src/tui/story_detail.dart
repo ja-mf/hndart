@@ -2,6 +2,7 @@ import 'package:nocterm/nocterm.dart';
 
 import '../models/comment.dart';
 import '../models/story.dart';
+import 'app.dart';
 
 class StoryDetail extends StatelessComponent {
   final Story story;
@@ -11,6 +12,8 @@ class StoryDetail extends StatelessComponent {
   final int depth; // Current depth in comment stack (0 = top-level)
   final Comment? parentComment; // Parent comment if drilling into replies
   final ScrollController? scrollController;
+  final CommentSortMode sortMode;
+  final bool treeViewEnabled;
 
   const StoryDetail({
     required this.story,
@@ -20,6 +23,8 @@ class StoryDetail extends StatelessComponent {
     required this.depth,
     this.parentComment,
     this.scrollController,
+    required this.sortMode,
+    this.treeViewEnabled = false,
   });
 
   String _formatRelativeTime(int unixTimestamp) {
@@ -27,7 +32,13 @@ class StoryDetail extends StatelessComponent {
     final time = DateTime.fromMillisecondsSinceEpoch(unixTimestamp * 1000);
     final diff = now.difference(time);
 
-    if (diff.inDays > 0) {
+    if (diff.inDays >= 365) {
+      final years = (diff.inDays / 365).floor();
+      return '${years}y';
+    } else if (diff.inDays >= 30) {
+      final months = (diff.inDays / 30).floor();
+      return '${months}mo';
+    } else if (diff.inDays > 0) {
       return '${diff.inDays}d';
     } else if (diff.inHours > 0) {
       return '${diff.inHours}h';
@@ -35,6 +46,23 @@ class StoryDetail extends StatelessComponent {
       return '${diff.inMinutes}m';
     } else {
       return 'now';
+    }
+  }
+
+  /// Generate sort info text based on current sort mode
+  String _getSortInfo(Comment comment) {
+    switch (sortMode) {
+      case CommentSortMode.none:
+        return '';
+      case CommentSortMode.replies:
+        return '↑${comment.replies.length}';
+      case CommentSortMode.treeSize:
+        final size = comment.treeSize;
+        return '⊕$size';
+      case CommentSortMode.date:
+        return _formatRelativeTime(comment.time);
+      case CommentSortMode.lastActivity:
+        return '⌚${_formatRelativeTime(comment.lastCommentTime)}';
     }
   }
 
@@ -144,6 +172,18 @@ class StoryDetail extends StatelessComponent {
     );
   }
 
+  /// Helper class to track comment with its depth in tree
+  List<(Comment, int)> _flattenComments(List<Comment> comments, int currentDepth) {
+    final result = <(Comment, int)>[];
+    for (final comment in comments) {
+      result.add((comment, currentDepth));
+      if (comment.replies.isNotEmpty) {
+        result.addAll(_flattenComments(comment.replies, currentDepth + 1));
+      }
+    }
+    return result;
+  }
+
   Component _buildCommentsSection() {
     if (isLoadingComments) {
       return Center(
@@ -161,6 +201,20 @@ class StoryDetail extends StatelessComponent {
       );
     }
 
+    if (treeViewEnabled) {
+      // Flatten tree structure and show all comments with indentation
+      final flatComments = _flattenComments(comments, 0);
+      return ListView.builder(
+        controller: scrollController,
+        itemCount: flatComments.length,
+        itemBuilder: (context, index) {
+          final (comment, commentDepth) = flatComments[index];
+          final isSelected = index == selectedCommentIndex;
+          return _buildComment(comment, isSelected, indentLevel: commentDepth);
+        },
+      );
+    }
+
     return ListView.builder(
       controller: scrollController,
       itemCount: comments.length,
@@ -172,12 +226,9 @@ class StoryDetail extends StatelessComponent {
     );
   }
 
-  Component _buildComment(Comment comment, bool isSelected) {
-    // Truncate long comments
+  Component _buildComment(Comment comment, bool isSelected, {int indentLevel = 0}) {
+    // Display full comment text
     var text = comment.text;
-    if (text.length > 500) {
-      text = '${text.substring(0, 500)}...';
-    }
 
     // Replace excessive newlines
     text = text.replaceAll(RegExp(r'\n{3,}'), '\n\n');
@@ -185,8 +236,11 @@ class StoryDetail extends StatelessComponent {
     final hasReplies = comment.replies.isNotEmpty;
     final replyCount = comment.replies.length;
 
+    // Calculate left padding: base (2) + indentation (2 per level)
+    final leftPadding = (2 + (indentLevel * 2)).toDouble();
+
     return Container(
-      padding: EdgeInsets.only(left: 2, top: 1, right: 1),
+      padding: EdgeInsets.only(left: leftPadding, top: 1, right: 1),
       decoration: isSelected ? BoxDecoration(color: Colors.brightBlack) : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -194,6 +248,16 @@ class StoryDetail extends StatelessComponent {
           // Comment header
           Row(
             children: [
+              // Sort info (if active)
+              if (sortMode != CommentSortMode.none) ...[
+                Text(
+                  '${_getSortInfo(comment)} ',
+                  style: TextStyle(
+                    color: isSelected ? Colors.brightYellow : Colors.yellow,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
               Text(
                 comment.author,
                 style: TextStyle(
@@ -211,7 +275,36 @@ class StoryDetail extends StatelessComponent {
               if (hasReplies) ...[
                 Text('  ', style: TextStyle(color: Colors.grey)),
                 Text(
-                  '[$replyCount ${replyCount == 1 ? 'reply' : 'replies'}]',
+                  '[$replyCount ${replyCount == 1 ? 'reply' : 'replies'}',
+                  style: TextStyle(
+                    color: isSelected ? Colors.brightCyan : Colors.cyan,
+                    fontWeight: isSelected
+                        ? FontWeight.bold
+                        : FontWeight.normal,
+                  ),
+                ),
+                Text(
+                  ' · ⊕${comment.treeSize}',
+                  style: TextStyle(
+                    color: isSelected ? Colors.brightMagenta : Colors.magenta,
+                    fontWeight: isSelected
+                        ? FontWeight.bold
+                        : FontWeight.normal,
+                  ),
+                ),
+                if (comment.lastCommentTime != comment.time) ...[
+                  Text(
+                    ' · ⌚${_formatRelativeTime(comment.lastCommentTime)}',
+                    style: TextStyle(
+                      color: isSelected ? Colors.brightYellow : Colors.yellow,
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.normal,
+                    ),
+                  ),
+                ],
+                Text(
+                  ']',
                   style: TextStyle(
                     color: isSelected ? Colors.brightCyan : Colors.cyan,
                     fontWeight: isSelected
