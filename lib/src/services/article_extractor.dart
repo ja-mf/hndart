@@ -78,11 +78,42 @@ class ArticleExtractor {
   /// Render markdown with glow for styled output
   Future<String> renderWithGlow(String markdown, {int width = 80}) async {
     try {
-      // Start glow process
+      // Try common glow installation paths
+      final glowPaths = [
+        '/opt/homebrew/bin/glow',
+        '/usr/local/bin/glow',
+      ];
+
+      String? glowPath;
+      for (final path in glowPaths) {
+        if (await File(path).exists()) {
+          glowPath = path;
+          break;
+        }
+      }
+
+      // If not found in common paths, try PATH
+      if (glowPath == null) {
+        try {
+          final result = await Process.run('which', ['glow']);
+          if (result.exitCode == 0) {
+            glowPath = (result.stdout as String).trim();
+          }
+        } catch (_) {
+          // which failed, glow not available
+          return markdown;
+        }
+      }
+
+      if (glowPath == null || glowPath.isEmpty) {
+        return markdown;
+      }
+
+      // Start glow process with ANSI color output
       final process = await Process.start(
-        'glow',
+        glowPath,
         ['-s', 'dark', '-w', width.toString()],
-        runInShell: true,
+        runInShell: false,
       );
 
       // Write markdown to stdin
@@ -93,7 +124,7 @@ class ArticleExtractor {
       final output = await process.stdout.transform(utf8.decoder).join();
       final exitCode = await process.exitCode;
 
-      if (exitCode == 0) {
+      if (exitCode == 0 && output.isNotEmpty) {
         return output;
       }
 

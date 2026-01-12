@@ -113,7 +113,7 @@ class ArticlePreview extends StatelessComponent {
           padding: EdgeInsets.symmetric(horizontal: 2),
           child: Text(
             lines[index],
-            style: TextStyle(color: Color.defaultColor),
+            // Don't specify color to allow ANSI codes to work
           ),
         );
       },
