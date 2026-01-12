@@ -2,6 +2,7 @@ import 'package:nocterm/nocterm.dart';
 
 import '../models/comment.dart';
 import '../models/story.dart';
+import '../services/poll_service.dart';
 import 'app.dart';
 
 class StoryDetail extends StatelessComponent {
@@ -13,6 +14,9 @@ class StoryDetail extends StatelessComponent {
   final Comment? parentComment; // Parent comment if drilling into replies
   final ScrollController? scrollController;
   final CommentSortMode sortMode;
+  final bool treeViewEnabled;
+  final Set<int> collapsedCommentIds; // IDs of collapsed comments in tree view
+  final PollService? pollService;
 
   const StoryDetail({
     required this.story,
@@ -23,6 +27,9 @@ class StoryDetail extends StatelessComponent {
     this.parentComment,
     this.scrollController,
     required this.sortMode,
+    this.treeViewEnabled = false,
+    this.collapsedCommentIds = const {},
+    this.pollService,
   });
 
   String _formatRelativeTime(int unixTimestamp) {
@@ -30,7 +37,13 @@ class StoryDetail extends StatelessComponent {
     final time = DateTime.fromMillisecondsSinceEpoch(unixTimestamp * 1000);
     final diff = now.difference(time);
 
-    if (diff.inDays > 0) {
+    if (diff.inDays >= 365) {
+      final years = (diff.inDays / 365).floor();
+      return '${years}y';
+    } else if (diff.inDays >= 30) {
+      final months = (diff.inDays / 30).floor();
+      return '${months}mo';
+    } else if (diff.inDays > 0) {
       return '${diff.inDays}d';
     } else if (diff.inHours > 0) {
       return '${diff.inHours}h';
@@ -87,7 +100,7 @@ class StoryDetail extends StatelessComponent {
 
   Component _buildStoryHeader() {
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+      padding: EdgeInsets.symmetric(horizontal: 2, vertical: 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -95,7 +108,6 @@ class StoryDetail extends StatelessComponent {
             story.title,
             style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
           ),
-          SizedBox(height: 1),
           Row(
             children: [
               Text(
@@ -109,15 +121,16 @@ class StoryDetail extends StatelessComponent {
                 '${story.commentCount} comments',
                 style: TextStyle(color: Colors.cyan),
               ),
+              if (story.url != null) ...[
+                Text(' | ', style: TextStyle(color: Colors.grey)),
+                Text(
+                  story.url!,
+                  style:
+                      TextStyle(color: Colors.cyan, fontWeight: FontWeight.dim),
+                ),
+              ],
             ],
           ),
-          if (story.url != null) ...[
-            SizedBox(height: 1),
-            Text(
-              story.url!,
-              style: TextStyle(color: Colors.cyan, fontWeight: FontWeight.dim),
-            ),
-          ],
         ],
       ),
     );
@@ -126,39 +139,34 @@ class StoryDetail extends StatelessComponent {
   Component _buildParentContext() {
     final parent = parentComment!;
     var text = parent.text;
-    if (text.length > 200) {
-      text = '${text.substring(0, 200)}...';
+    if (text.length > 150) {
+      text = '${text.substring(0, 150)}...';
     }
 
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+      padding: EdgeInsets.symmetric(horizontal: 2, vertical: 0),
       decoration: BoxDecoration(
         border: BoxBorder(left: BorderSide(color: Colors.yellow)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Row(
-            children: [
-              Text('↩ Replying to ', style: TextStyle(color: Colors.grey)),
-              Text(
-                parent.author,
-                style: TextStyle(
-                  color: Colors.green,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(
-                ' (depth $depth)',
-                style: TextStyle(
-                  color: Colors.grey,
-                  fontWeight: FontWeight.dim,
-                ),
-              ),
-            ],
+          Text('↩ ', style: TextStyle(color: Colors.grey)),
+          Text(
+            parent.author,
+            style: TextStyle(
+              color: Colors.green,
+              fontWeight: FontWeight.bold,
+            ),
           ),
-          Container(
-            padding: EdgeInsets.only(left: 2),
+          Text(
+            ' (depth $depth)',
+            style: TextStyle(
+              color: Colors.grey,
+              fontWeight: FontWeight.dim,
+            ),
+          ),
+          Text(' · ', style: TextStyle(color: Colors.grey)),
+          Expanded(
             child: Text(
               text,
               style: TextStyle(color: Colors.grey, fontWeight: FontWeight.dim),
@@ -167,6 +175,19 @@ class StoryDetail extends StatelessComponent {
         ],
       ),
     );
+  }
+
+  /// Helper class to track comment with its depth in tree
+  List<(Comment, int)> _flattenComments(List<Comment> comments, int currentDepth) {
+    final result = <(Comment, int)>[];
+    for (final comment in comments) {
+      result.add((comment, currentDepth));
+      // Skip children if this comment is collapsed
+      if (comment.replies.isNotEmpty && !collapsedCommentIds.contains(comment.id)) {
+        result.addAll(_flattenComments(comment.replies, currentDepth + 1));
+      }
+    }
+    return result;
   }
 
   Component _buildCommentsSection() {
@@ -186,6 +207,20 @@ class StoryDetail extends StatelessComponent {
       );
     }
 
+    if (treeViewEnabled) {
+      // Flatten tree structure and show all comments with indentation
+      final flatComments = _flattenComments(comments, 0);
+      return ListView.builder(
+        controller: scrollController,
+        itemCount: flatComments.length,
+        itemBuilder: (context, index) {
+          final (comment, commentDepth) = flatComments[index];
+          final isSelected = index == selectedCommentIndex;
+          return _buildComment(comment, isSelected, indentLevel: commentDepth);
+        },
+      );
+    }
+
     return ListView.builder(
       controller: scrollController,
       itemCount: comments.length,
@@ -197,28 +232,44 @@ class StoryDetail extends StatelessComponent {
     );
   }
 
-  Component _buildComment(Comment comment, bool isSelected) {
-    // Truncate long comments
+  Component _buildComment(Comment comment, bool isSelected, {int indentLevel = 0}) {
+    // Display full comment text
     var text = comment.text;
-    if (text.length > 500) {
-      text = '${text.substring(0, 500)}...';
-    }
 
     // Replace excessive newlines
     text = text.replaceAll(RegExp(r'\n{3,}'), '\n\n');
 
     final hasReplies = comment.replies.isNotEmpty;
     final replyCount = comment.replies.length;
+    final isCollapsed = collapsedCommentIds.contains(comment.id);
+    final isNew = pollService?.isCommentNew(comment.id) ?? false;
+
+    // Calculate left padding: base (2) + indentation (2 per level)
+    final leftPadding = (2 + (indentLevel * 2)).toDouble();
 
     return Container(
-      padding: EdgeInsets.only(left: 2, top: 1, right: 1),
-      decoration: isSelected ? BoxDecoration(color: Colors.brightBlack) : null,
+      padding: EdgeInsets.only(left: leftPadding, top: 1, right: 1),
+      decoration: isSelected
+          ? BoxDecoration(color: Colors.brightBlack)
+          : isNew
+              ? BoxDecoration(color: Colors.blue) // Dim highlight for new comments
+              : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Comment header
           Row(
             children: [
+              // Collapse/expand indicator in tree view
+              if (treeViewEnabled && hasReplies) ...[
+                Text(
+                  isCollapsed ? '▶ ' : '▼ ',
+                  style: TextStyle(
+                    color: isSelected ? Colors.brightYellow : Colors.yellow,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
               // Sort info (if active)
               if (sortMode != CommentSortMode.none) ...[
                 Text(

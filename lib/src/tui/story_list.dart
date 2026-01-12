@@ -1,18 +1,21 @@
 import 'package:nocterm/nocterm.dart';
 
 import '../models/story.dart';
+import '../services/poll_service.dart';
 
 class StoryList extends StatelessComponent {
   final List<Story> stories;
   final int selectedIndex;
   final bool isLoading;
   final ScrollController? scrollController;
+  final PollService? pollService;
 
   const StoryList({
     required this.stories,
     required this.selectedIndex,
     required this.isLoading,
     this.scrollController,
+    this.pollService,
   });
 
   String _formatRelativeTime(int unixTimestamp) {
@@ -76,12 +79,16 @@ class StoryList extends StatelessComponent {
 
         final hot = _isHot(story);
         final highEngagement = _hasHighEngagement(story);
+        final isNew = pollService?.isStoryNew(story.id) ?? false;
+        final isUpdated = pollService?.isStoryUpdated(story.id) ?? false;
 
         return Container(
           padding: EdgeInsets.symmetric(horizontal: 1),
           decoration: isSelected
               ? BoxDecoration(color: Colors.brightBlack)
-              : null,
+              : (isNew || isUpdated)
+                  ? BoxDecoration(color: Colors.blue) // Dim highlight for new/updated stories
+                  : null,
           child: Row(
             children: [
               // Index

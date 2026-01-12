@@ -7,6 +7,7 @@ import '../models/comment.dart';
 import '../models/extracted_article.dart';
 import '../models/story.dart';
 import '../services/article_extractor.dart';
+import '../services/poll_service.dart';
 import 'article_preview.dart';
 import 'feed_selector.dart';
 import 'search_view.dart';
@@ -92,14 +93,20 @@ class _HnAppState extends State<HnApp> {
   bool _previewPanelFocused = false; // Which panel has focus in split mode
   final ScrollController _previewScrollController = ScrollController();
 
+  // Polling service for new/updated content
+  late final PollService _pollService;
+
   @override
   void initState() {
     super.initState();
+    _pollService = PollService(_client);
+    _pollService.startPolling(() => setState(() {}));
     _loadStories();
   }
 
   @override
   void dispose() {
+    _pollService.dispose();
     _client.close();
     _commentScrollController.dispose();
     _storyScrollController.dispose();
@@ -124,6 +131,9 @@ class _HnAppState extends State<HnApp> {
       _stories = sortedStories;
       _isLoading = false;
     });
+    
+    // Mark stories as seen after loading
+    _pollService.markStoriesAsSeen(_stories);
   }
 
   /// Sort a list of stories based on current sort mode
@@ -174,6 +184,9 @@ class _HnAppState extends State<HnApp> {
       ];
       _isLoadingComments = false;
     });
+    
+    // Mark comments as seen after loading
+    _pollService.markCommentsAsSeen(sortedComments);
   }
 
   void _enterDetailView(Story story) {
@@ -666,9 +679,10 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
 
-    // Reload stories
+    // Reload stories and trigger manual poll
     if (key == LogicalKey.keyR) {
       _loadStories();
+      _pollService.manualPoll(() => setState(() {}));
       return true;
     }
 
@@ -1107,12 +1121,14 @@ class _HnAppState extends State<HnApp> {
               sortMode: _commentSortMode,
               treeViewEnabled: _treeViewEnabled,
               collapsedCommentIds: _collapsedCommentIds,
+              pollService: _pollService,
             )
           : StoryList(
               stories: _stories,
               selectedIndex: _selectedIndex,
               isLoading: _isLoading,
               scrollController: _storyScrollController,
+              pollService: _pollService,
             );
 
       return Row(
@@ -1148,6 +1164,7 @@ class _HnAppState extends State<HnApp> {
         sortMode: _commentSortMode,
         treeViewEnabled: _treeViewEnabled,
         collapsedCommentIds: _collapsedCommentIds,
+        pollService: _pollService,
       );
     }
 
@@ -1166,6 +1183,7 @@ class _HnAppState extends State<HnApp> {
       selectedIndex: _selectedIndex,
       isLoading: _isLoading,
       scrollController: _storyScrollController,
+      pollService: _pollService,
     );
   }
 
@@ -1226,7 +1244,7 @@ class _HnAppState extends State<HnApp> {
     } else if (_currentView == AppView.search) {
       hints = 'Enter:Submit  Esc:Cancel  j/k:Navigate  o:Open  q:Quit';
     } else {
-      hints = 'j/k:Navigate  l/→:Detail  s:Sort  p:Preview  o:Open  /:Search  r:Reload  q:Quit';
+      hints = 'j/k:Navigate  l/→:Detail  s:Sort  p:Preview  o:Open  /:Search  r:Refresh  q:Quit';
     }
 
     return Container(
