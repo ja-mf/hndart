@@ -6,6 +6,7 @@ class Story {
   final int score;
   final int time;
   final int commentCount;
+  final String? text; // Story body text (for Ask HN, Show HN, etc.)
 
   Story({
     required this.id,
@@ -15,6 +16,7 @@ class Story {
     required this.score,
     required this.time,
     required this.commentCount,
+    this.text,
   });
 
   factory Story.fromJson(Map<String, dynamic> json) {
@@ -26,6 +28,7 @@ class Story {
       score: (json['score'] as num).toInt(),
       time: (json['time'] as num).toInt(),
       commentCount: (json['descendants'] as num?)?.toInt() ?? 0,
+      text: json['text'] as String?,
     );
   }
 
@@ -48,6 +51,7 @@ class Story {
       score: (json['points'] as num?)?.toInt() ?? 0,
       time: timestamp ~/ 1000,
       commentCount: (json['num_comments'] as num?)?.toInt() ?? 0,
+      text: json['story_text'] as String?,
     );
   }
 
