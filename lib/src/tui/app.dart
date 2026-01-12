@@ -25,6 +25,13 @@ enum CommentSortMode {
   lastActivity, // Sort by last comment in tree (most recent first)
 }
 
+enum StorySortMode {
+  none, // Default: feed order
+  score, // Sort by points/score (highest first)
+  comments, // Sort by comment count (most first)
+  date, // Sort by date (newest first)
+}
+
 class HnApp extends StatefulComponent {
   @override
   State<HnApp> createState() => _HnAppState();
@@ -61,6 +68,9 @@ class _HnAppState extends State<HnApp> {
   bool _isLoading = true;
   String _searchQuery = '';
   Story? _selectedStory;
+  StorySortMode _storySortMode = StorySortMode.none;
+  bool _showStorySortDialog = false;
+  int _selectedStorySortOption = 0;
 
   // Comment state for detail view - hierarchical navigation
   List<CommentLevel> _commentStack = [];
@@ -108,11 +118,37 @@ class _HnAppState extends State<HnApp> {
 
     final ids = await _client.fetchStoryIdsForFeed(_currentFeed);
     final stories = await _client.fetchStories(ids.take(75).toList());
+    final sortedStories = _sortStories(stories);
 
     setState(() {
-      _stories = stories;
+      _stories = sortedStories;
       _isLoading = false;
     });
+  }
+
+  /// Sort a list of stories based on current sort mode
+  List<Story> _sortStories(List<Story> stories) {
+    if (_storySortMode == StorySortMode.none) {
+      return stories;
+    }
+
+    final sorted = List<Story>.from(stories);
+
+    switch (_storySortMode) {
+      case StorySortMode.score:
+        sorted.sort((a, b) => b.score.compareTo(a.score));
+        break;
+      case StorySortMode.comments:
+        sorted.sort((a, b) => b.commentCount.compareTo(a.commentCount));
+        break;
+      case StorySortMode.date:
+        sorted.sort((a, b) => b.time.compareTo(a.time));
+        break;
+      case StorySortMode.none:
+        break;
+    }
+
+    return sorted;
   }
 
   Future<void> _loadComments(Story story) async {
@@ -314,6 +350,28 @@ class _HnAppState extends State<HnApp> {
     });
     // Reset scroll to top after sorting
     _commentScrollController.jumpTo(0);
+  }
+
+  /// Show story sort selection dialog
+  void _showStorySortSelectionDialog() {
+    setState(() {
+      _showStorySortDialog = true;
+      // Set selected option to current sort mode
+      _selectedStorySortOption = _storySortMode.index;
+    });
+  }
+
+  /// Set story sort mode and apply to current stories
+  void _setStorySortMode(StorySortMode mode) {
+    setState(() {
+      _storySortMode = mode;
+      _showStorySortDialog = false;
+      // Re-sort stories
+      _stories = _sortStories(_stories);
+      _selectedIndex = 0;
+    });
+    // Reset scroll to top after sorting
+    _storyScrollController.jumpTo(0);
   }
 
   /// Drill into the selected comment's replies
@@ -519,6 +577,60 @@ class _HnAppState extends State<HnApp> {
     if (key == LogicalKey.keyR) {
       _loadStories();
       return true;
+    }
+
+    // Show sort selection dialog
+    if (key == LogicalKey.keyS) {
+      _showStorySortSelectionDialog();
+      return true;
+    }
+
+    // Handle story sort dialog key events
+    if (_showStorySortDialog) {
+      if (key == LogicalKey.escape) {
+        setState(() => _showStorySortDialog = false);
+        return true;
+      }
+      
+      // Arrow navigation in sort dialog
+      if (key == LogicalKey.arrowUp || key == LogicalKey.keyK) {
+        if (_selectedStorySortOption > 0) {
+          setState(() => _selectedStorySortOption--);
+        }
+        return true;
+      }
+      
+      if (key == LogicalKey.arrowDown || key == LogicalKey.keyJ) {
+        if (_selectedStorySortOption < StorySortMode.values.length - 1) {
+          setState(() => _selectedStorySortOption++);
+        }
+        return true;
+      }
+      
+      // Enter to select
+      if (key == LogicalKey.enter) {
+        _setStorySortMode(StorySortMode.values[_selectedStorySortOption]);
+        return true;
+      }
+      
+      // Legacy key bindings for direct selection
+      if (key == LogicalKey.keyN) {
+        _setStorySortMode(StorySortMode.none);
+        return true;
+      }
+      if (key == LogicalKey.keyP) {
+        _setStorySortMode(StorySortMode.score);
+        return true;
+      }
+      if (key == LogicalKey.keyC) {
+        _setStorySortMode(StorySortMode.comments);
+        return true;
+      }
+      if (key == LogicalKey.keyD) {
+        _setStorySortMode(StorySortMode.date);
+        return true;
+      }
+      return false;
     }
 
     // Right arrow or l enters detail view
@@ -875,6 +987,7 @@ class _HnAppState extends State<HnApp> {
               ],
             ),
             if (_showSortDialog) _buildSortDialog(),
+            if (_showStorySortDialog) _buildStorySortDialog(),
           ],
         ),
       ),
@@ -1017,7 +1130,7 @@ class _HnAppState extends State<HnApp> {
     } else if (_currentView == AppView.search) {
       hints = 'Enter:Submit  Esc:Cancel  j/k:Navigate  o:Open  q:Quit';
     } else {
-      hints = 'j/k:Navigate  l/→:Detail  p:Preview  o:Open  /:Search  r:Reload  q:Quit';
+      hints = 'j/k:Navigate  l/→:Detail  s:Sort  p:Preview  o:Open  /:Search  r:Reload  q:Quit';
     }
 
     return Container(
@@ -1093,6 +1206,109 @@ class _HnAppState extends State<HnApp> {
   ) {
     final isCurrentSort = mode == _commentSortMode;
     final isHighlighted = mode.index == _selectedSortOption;
+    
+    return Container(
+      padding: EdgeInsets.symmetric(vertical: 0),
+      decoration: isHighlighted ? BoxDecoration(color: Colors.brightBlack) : null,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            isHighlighted ? '▶ [' : '  [',
+            style: TextStyle(
+              color: isHighlighted ? Colors.yellow : Colors.grey,
+              fontWeight: isHighlighted ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+          Text(
+            key,
+            style: TextStyle(
+              color: isHighlighted ? Colors.brightCyan : Colors.cyan,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          Text(
+            '] ',
+            style: TextStyle(color: Colors.grey),
+          ),
+          Text(
+            getLabel(mode),
+            style: TextStyle(
+              color: isCurrentSort ? Colors.brightGreen : (isHighlighted ? Colors.white : Color.defaultColor),
+              fontWeight: isCurrentSort ? FontWeight.bold : (isHighlighted ? FontWeight.bold : FontWeight.normal),
+            ),
+          ),
+          if (isCurrentSort)
+            Text(
+              ' ✓',
+              style: TextStyle(color: Colors.brightGreen),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Component _buildStorySortDialog() {
+    String getSortLabel(StorySortMode mode) {
+      switch (mode) {
+        case StorySortMode.none:
+          return 'None (feed order)';
+        case StorySortMode.score:
+          return 'Score/Points (highest first)';
+        case StorySortMode.comments:
+          return 'Comments (most discussed)';
+        case StorySortMode.date:
+          return 'Date (newest first)';
+      }
+    }
+
+    return Center(
+      child: Container(
+        padding: EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          color: Colors.black,
+          border: BoxBorder.all(
+            style: BoxBorderStyle.rounded,
+            color: Colors.yellow,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Sort Stories By:',
+              style: TextStyle(
+                color: Colors.yellow,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            SizedBox(height: 1),
+            _buildStorySortOption('N', StorySortMode.none, getSortLabel),
+            _buildStorySortOption('P', StorySortMode.score, getSortLabel),
+            _buildStorySortOption('C', StorySortMode.comments, getSortLabel),
+            _buildStorySortOption('D', StorySortMode.date, getSortLabel),
+            SizedBox(height: 1),
+            Text(
+              'j/k/↑/↓:Navigate  Enter:Select  ESC:Cancel',
+              style: TextStyle(
+                color: Colors.grey,
+                fontWeight: FontWeight.dim,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Component _buildStorySortOption(
+    String key,
+    StorySortMode mode,
+    String Function(StorySortMode) getLabel,
+  ) {
+    final isCurrentSort = mode == _storySortMode;
+    final isHighlighted = mode.index == _selectedStorySortOption;
     
     return Container(
       padding: EdgeInsets.symmetric(vertical: 0),
