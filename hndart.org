@@ -135,78 +135,310 @@
    - [ ] Support for saving articles to favorites
    - [ ] Export article as markdown file
 
-** TODO Glow Rendering Research
-   SCHEDULED: <2026-01-12 Sun>
+* Article Preview Rendering Research
+  :PROPERTIES:
+  :CATEGORY: Technical Research
+  :END:
+
+** Problem Statement
+   The article preview feature needs to display extracted markdown content
+   in a readable, visually appealing way within the terminal UI. Multiple
+   rendering approaches have been evaluated for their feasibility, UX quality,
+   and implementation complexity.
+
+** Option 1: Glow Rendering (ANSI Styling)
    :PROPERTIES:
-   :CATEGORY: Technical Research
-   :END:
-
-*** Problem Assessment
-    - Glow outputs beautiful ANSI-styled markdown with colors and formatting
-    - Nocterm's Text widget does NOT natively parse/render ANSI escape codes
-    - ANSI codes display literally as text (e.g., [;3m, [;1m) instead of styling
-    - Setting TextStyle(color: ...) overrides any ANSI codes anyway
-
-*** Potential Solutions Evaluated
-    1. Write ANSI escape code parser
-       - Parse sequences like \033[1m (bold), \033[3m (italic), \033[38;5;Nm (colors)
-       - Map to nocterm TextStyle properties
-       - Split text into multiple Text widgets with different styles
-       - Complexity: ~200+ lines of parsing code
-       - Pros: Full glow rendering support
-       - Cons: High complexity, maintenance burden, edge cases
-
-    2. Use plain markdown (temporary solution)
-       - Simple, works now
-       - Readable but lacks visual hierarchy
-       - Cons: Less aesthetically pleasing
-
-    3. Simple markdown parser with TextStyle (CURRENT)
-       - Parse basic markdown: # headers, **bold**, `code`, [links](url)
-       - Apply nocterm TextStyle directly
-       - Complexity: ~100-150 lines
-       - Pros: Good visual hierarchy, maintainable, no external deps
-       - Cons: Won't match glow's full styling
-
-*** Future Research Directions
-    - Check if nocterm adds ANSI support in future versions
-    - Consider contributing ANSI parsing to nocterm upstream
-    - Explore alternative TUI frameworks with native ANSI support
-    - Investigate if Kitty graphics protocol could help with styling
-    - Benchmark performance of ANSI parsing vs simple markdown parsing
-
-*** Decision
-    Using simple markdown parser (option 3) for now
-    Keeping glow code for potential future use
-    Document this research for future contributors
-
-** TODO Kitty Graphics Protocol for Images
-   :PROPERTIES:
-   :CATEGORY: Technical Research
+   :STATUS: Blocked - Technical Limitation
    :END:
 
 *** Overview
-    - Kitty terminal supports inline image display via escape sequences
-    - Could display images from markdown ![alt](url) syntax
-    - Images would appear inline in article previews
+    - Glow is a CLI tool that renders markdown with beautiful ANSI styling
+    - Outputs colored, formatted text using terminal escape sequences
+    - Would provide rich visual hierarchy: colors, bold, italic, etc.
+
+*** Technical Assessment
+    - Glow outputs ANSI escape codes for styling (e.g., \033[1m for bold)
+    - Nocterm's Text widget does NOT natively parse/render ANSI codes
+    - ANSI codes display literally as text (e.g., [;3m, [;1m) instead of styling
+    - Setting TextStyle(color: ...) overrides any ANSI codes
+
+*** Implementation Challenges
+    - Would require writing custom ANSI escape code parser
+    - Parse sequences like \033[1m (bold), \033[3m (italic), \033[38;5;Nm (colors)
+    - Map ANSI codes to nocterm TextStyle properties
+    - Split text into multiple Text widgets with different styles
+    - Complexity: ~200+ lines of parsing code
+    - Maintenance burden for edge cases and new ANSI sequences
+
+*** Pros
+    - Full markdown rendering with professional styling
+    - Leverages existing, well-maintained tool (glow)
+    - Beautiful output matching desktop markdown viewers
+
+*** Cons
+    - High implementation complexity
+    - Nocterm doesn't support ANSI natively
+    - Parser would be fragile and hard to maintain
+    - Performance overhead from parsing on every render
+
+*** Status
+    - Glow code kept in codebase for potential future use
+    - Blocked pending nocterm ANSI support or alternative approach
+    - Consider contributing ANSI parsing to nocterm upstream
+
+** Option 2: Simple Markdown Parser (CURRENT)
+   :PROPERTIES:
+   :STATUS: Implemented
+   :END:
+
+*** Overview
+    - Custom lightweight markdown parser
+    - Directly converts markdown to nocterm TextStyle components
+    - Handles common markdown elements without external dependencies
+
+*** Features Implemented
+    - Headers (# ## ### ####): Yellow/cyan with bold
+    - Inline code (`code`): Cyan with bold highlighting
+    - Links ([text](url)): Blue text with shortened URLs
+    - Lists (- * +): Converted to bullets (•) with indentation
+    - Numbered lists: Preserved with proper formatting
+    - Images (![alt](url)): Placeholder [Image: url] in magenta
+
+*** Implementation Details
+    - ~150 lines of parsing code
+    - Regex-based parsing for inline elements
+    - Row of Text widgets for mixed styling within lines
+    - URL shortening: removes protocol, www, truncates to 40 chars
+
+*** Pros
+    - Good visual hierarchy and readability
+    - Maintainable, simple code
+    - No external dependencies
+    - Fast rendering
+    - Works within nocterm constraints
+
+*** Cons
+    - Won't match full glow styling quality
+    - No support for complex markdown (tables, HTML, etc.)
+    - Manual implementation of each markdown feature
+    - Limited compared to full markdown renderers
+
+*** Current Status
+    - Active and working
+    - Provides 80% of visual benefit with 20% of complexity
+    - Good balance for terminal UI
+
+** Option 3: Plain Markdown (Fallback)
+   :PROPERTIES:
+   :STATUS: Available as fallback
+   :END:
+
+*** Overview
+    - Display raw markdown text without any styling
+    - Simplest possible implementation
+
+*** Pros
+    - Zero complexity
+    - Always works
+    - Markdown is self-documenting (readable as-is)
+
+*** Cons
+    - No visual hierarchy
+    - Less aesthetically pleasing
+    - Harder to scan/read long articles
+
+*** Status
+    - Available as fallback if markdown parser fails
+    - Not currently used
+
+** Option 4: Embedded Neovim Instance
+   :PROPERTIES:
+   :STATUS: Proposed - Not Implemented
+   :PRIORITY: High Interest
+   :END:
+
+*** Overview
+    - Spawn nvim instance within the preview panel
+    - Write markdown to temporary file
+    - Open file in nvim with markdown plugins
+    - User gets full nvim functionality: folding, navigation, plugins
+
+*** Technical Approach
+    - Create temporary markdown file in /tmp
+    - Spawn nvim process in embedded mode
+    - Allocate terminal region for nvim (split view)
+    - nvim renders in its own pseudo-terminal
+    - Pass through keyboard input when preview focused
+
+*** Required Components
+    1. PTY (pseudo-terminal) allocation for nvim
+    2. Terminal multiplexing to show nvim + rest of TUI
+    3. Input routing: send keys to nvim when preview focused
+    4. File lifecycle: create temp file, cleanup on exit
+    5. nvim configuration: readonly mode, markdown plugins
 
 *** Implementation Complexity
-    - Need to download image from URL
+    - Medium-High complexity (~200-300 lines)
+    - PTY handling in Dart (pty package available)
+    - Terminal region management (nocterm may not support)
+    - Input multiplexing between app and nvim
+    - Process lifecycle management
+    - Error handling (nvim not installed, crashes, etc.)
+
+*** Pros
+    - BEST markdown rendering (uses user's nvim config)
+    - Folding, navigation, search built-in
+    - Syntax highlighting from nvim plugins
+    - Familiar interface for vim users
+    - Powerful: run any nvim command
+    - Could edit and save changes
+
+*** Cons
+    - Requires nvim installed on system
+    - Complex terminal multiplexing
+    - May conflict with nocterm's rendering
+    - Input handling complexity (modal editing)
+    - Not all users use nvim
+    - Harder to debug nested terminal issues
+
+*** Key Challenges
+    1. Terminal Multiplexing
+       - Nocterm may not support embedding external terminal apps
+       - Would need to manually manage terminal regions
+       - ANSI escape sequences for region control
+    
+    2. Input Routing
+       - Need to detect when preview is focused
+       - Route keyboard input to nvim process stdin
+       - Handle nvim mode changes (normal, insert, visual)
+    
+    3. Process Management
+       - Spawn nvim in embedded/headless mode
+       - Kill nvim cleanly on exit
+       - Handle nvim crashes gracefully
+    
+    4. File Management
+       - Create temp file with .md extension
+       - Write article content
+       - Monitor for changes if allowing edits
+       - Cleanup temp files
+
+*** Required Dart Packages
+    - pty: ^0.2.0 (pseudo-terminal support)
+    - path: Already used for file paths
+    - Consider: process_run for better process control
+
+*** nvim Command
+    #+BEGIN_SRC sh
+    # Readonly markdown preview
+    nvim -R --cmd 'set ft=markdown' /tmp/hndart_preview_<id>.md
+    
+    # Or with specific settings
+    nvim -R +'setlocal nomodifiable' +'setlocal readonly' \
+         +'syntax on' +'set ft=markdown' /tmp/preview.md
+    #+END_SRC
+
+*** User Configuration
+    - Could read from ~/.hndart/preview_config
+    - Specify: nvim path, extra args, plugins to load
+    - Fallback to simple renderer if nvim unavailable
+
+*** Investigation Needed
+    - [ ] Test if nocterm can embed external processes
+    - [ ] Research pty package capabilities in Dart
+    - [ ] Prototype minimal nvim embedding
+    - [ ] Check terminal region allocation
+    - [ ] Test input routing mechanisms
+    - [ ] Benchmark performance vs simple renderer
+
+*** Potential Alternative: tmux Integration
+    - Instead of embedding, use tmux to split pane
+    - Launch nvim in adjacent tmux pane
+    - Simpler process management
+    - Requires tmux installed and running
+    - Less integrated UX
+
+*** Decision Pending
+    - Research required before commitment
+    - High value if achievable (best UX for vim users)
+    - Would make hndart unique among HN clients
+    - Consider as v2.0 feature after core stability
+
+** Option 5: Kitty Graphics Protocol (Images)
+   :PROPERTIES:
+   :STATUS: Researched - Not Implemented
+   :APPLIES_TO: Option 1, 2, 3
+   :END:
+
+*** Overview
+    - Kitty terminal supports inline image display
+    - Could display images from markdown ![alt](url) syntax
+    - Images would appear inline in article previews
+    - Works alongside any text rendering option
+
+*** Implementation Requirements
+    - Download image from URL
     - Encode image as base64
     - Send Kitty graphics protocol escape sequence
     - Handle image sizing and placement
     - Fallback for non-Kitty terminals
 
+*** Kitty Protocol Basics
+    #+BEGIN_SRC
+    # Escape sequence format
+    \033_Ga=T,f=100,t=d;<base64_image_data>\033\\
+    
+    # Parameters:
+    # a=T: transmit and display
+    # f=100: PNG format
+    # t=d: direct transmission
+    #+END_SRC
+
+*** Complexity Assessment
+    - Medium complexity (~100-150 lines)
+    - Image downloading and caching
+    - Base64 encoding
+    - Terminal detection (is Kitty?)
+    - Image dimension calculation
+
+*** Pros
+    - Rich media in articles
+    - Better for tutorials, screenshots
+    - Unique feature for terminal HN client
+
+*** Cons
+    - Only works in Kitty terminal
+    - Image download latency
+    - Bandwidth usage
+    - Security concerns (untrusted images)
+
 *** Current Status
-    - Image lines detected and shown as [Image: url] placeholder
-    - Full implementation deferred to future research
-    - Requires testing in Kitty terminal
-    - May need conditional support based on terminal type
+    - Image markdown detected and shown as placeholder
+    - Full implementation deferred
+    - Would be valuable addition to any rendering option
 
 *** Resources
-    - Kitty graphics protocol: https://sw.kovidgoyal.net/kitty/graphics-protocol/
-    - Escape sequence format: \033_Ga=T,f=100,t=d;<base64>\033\\
-    - Consider using existing Dart image libraries
+    - Kitty protocol: https://sw.kovidgoyal.net/kitty/graphics-protocol/
+    - Consider: http package for downloads, image library for processing
+
+** Current Decision & Roadmap
+
+*** Active Solution
+    Using Option 2: Simple Markdown Parser
+    - Implemented and working
+    - Good balance of features vs complexity
+    - Sufficient for current needs
+
+*** Future Exploration Priority
+    1. Option 4: Embedded Neovim (High interest, needs research)
+    2. Option 5: Kitty Images (Medium priority, enhances all options)
+    3. Option 1: Glow/ANSI (Low priority, blocked by nocterm)
+
+*** Next Steps
+    - [ ] Prototype nvim embedding to assess feasibility
+    - [ ] Document findings in this file
+    - [ ] If nvim works: make it configurable option
+    - [ ] If nvim blocked: enhance simple parser with more features
 
 * TODO Search and Filter Implementation
   :PROPERTIES:
