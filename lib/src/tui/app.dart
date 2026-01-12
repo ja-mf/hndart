@@ -259,6 +259,51 @@ class _HnAppState extends State<HnApp> {
     });
   }
 
+  /// Collect all comment IDs from a list recursively
+  Set<int> _collectAllCommentIds(List<Comment> comments) {
+    final ids = <int>{};
+    for (final comment in comments) {
+      ids.add(comment.id);
+      if (comment.replies.isNotEmpty) {
+        ids.addAll(_collectAllCommentIds(comment.replies));
+      }
+    }
+    return ids;
+  }
+
+  /// Expand all comments in tree view
+  void _expandAll() {
+    setState(() {
+      _collapsedCommentIds.clear();
+    });
+  }
+
+  /// Collapse all comments in tree view
+  void _collapseAll() {
+    final level = _currentLevel;
+    if (level == null) return;
+    
+    setState(() {
+      // Collect all comment IDs that have replies
+      final allIds = _collectAllCommentIds(level.comments);
+      final idsWithReplies = allIds.where((id) {
+        // Find comment by ID and check if it has replies
+        Comment? findComment(List<Comment> comments, int targetId) {
+          for (final comment in comments) {
+            if (comment.id == targetId) return comment;
+            final found = findComment(comment.replies, targetId);
+            if (found != null) return found;
+          }
+          return null;
+        }
+        final comment = findComment(level.comments, id);
+        return comment != null && comment.replies.isNotEmpty;
+      }).toSet();
+      
+      _collapsedCommentIds = idsWithReplies;
+    });
+  }
+
   /// Sort a list of comments based on current sort mode
   List<Comment> _sortComments(List<Comment> comments) {
     if (_commentSortMode == CommentSortMode.none) {
@@ -589,6 +634,26 @@ class _HnAppState extends State<HnApp> {
     // Toggle tree view
     if (key == LogicalKey.keyT) {
       setState(() => _treeViewEnabled = !_treeViewEnabled);
+      return true;
+    }
+
+    // Expand all in tree view (Shift+E or capital E)
+    if (key == LogicalKey.keyE && _treeViewEnabled) {
+      _expandAll();
+      return true;
+    }
+
+    // Collapse all in tree view (Shift+C or capital C) - only if not opening comment URL
+    if (key == LogicalKey.keyC && _treeViewEnabled) {
+      // First check if there's a selected comment - if so, this might be 'c' for comment URL
+      // But since we want Shift+C (capital C), we need to detect shift key
+      // For simplicity, let's use a different key: use 'X' for collapse all
+      return false; // Let the open comment handler below handle lowercase 'c'
+    }
+
+    // Collapse all in tree view (X key)
+    if (key == LogicalKey.keyX && _treeViewEnabled) {
+      _collapseAll();
       return true;
     }
 
@@ -968,12 +1033,13 @@ class _HnAppState extends State<HnApp> {
       if (_treeViewEnabled && hasReplies) {
         // In tree view with replies, show expand/collapse hints
         hints = hasUrl
-            ? 'j/k:Navigate  →:Expand  ←:Collapse  ⏎:Drill  h/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  q:Quit'
-            : 'j/k:Navigate  →:Expand  ←:Collapse  ⏎:Drill  h/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
+            ? 'j/k:Nav  →:Exp  ←:Col  e:ExpAll  x:ColAll  ⏎:Drill  h/⌫:Back  t:Tree  s:Sort  p:Prev  o:Open  q:Quit'
+            : 'j/k:Nav  →:Exp  ←:Col  e:ExpAll  x:ColAll  ⏎:Drill  h/⌫:Back  t:Tree  s:Sort  o:Open  c:Comm  q:Quit';
       } else if (_treeViewEnabled) {
         // In tree view without replies on selected item
         hints = hasUrl
-            ? 'j/k:Navigate  h/←/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
+            ? 'j/k:Navigate  e:ExpandAll  x:CollapseAll  h/←/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
+            : 'j/k:Navigate  e:ExpandAll  x:CollapseAll  h/←/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
             : 'j/k:Navigate  h/←/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
       } else if (hasReplies) {
         hints = hasUrl
