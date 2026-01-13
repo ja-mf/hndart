@@ -188,6 +188,31 @@
     - May need to be split into multiple PRs:
       1. Local favorites only
       2. FreshRSS sync
+** DONE [Feature] Feed Caching & Story Badges
+   COMPLETED: [2026-01-13 Mon]
+   :PROPERTIES:
+   :COMMITS: 1
+   :FILES: lib/src/services/feed_cache_service.dart, lib/src/tui/app.dart, lib/src/tui/story_list.dart
+   :MERGED_IN: dev/all-features
+   :END:
+*** Changes
+    - FeedCacheService caches story IDs from all 5 feeds at startup
+    - Displays feed badges [top,new,best,ask,show] next to story score
+    - Shows which feeds contain each story
+    - Background caching doesn't block UI
+    - Memory efficient: ~30 stories per feed, stored as Sets
+*** Technical Details
+    - Caches only first 30 stories per feed
+    - Feeds: top, newest, best, ask, show (favorites handled separately)
+    - getFeeds(storyId) returns list of feed names containing story
+    - updateFeed(FeedType) allows refresh of individual feeds
+    - Silent error handling for network issues
+*** Implementation
+    - Initialized in app.dart initState()
+    - Passed to StoryList component for badge rendering
+    - Badges shown in gray when story not selected
+    - Badges shown as brackets with comma-separated feed names
+    - Only displayed when story appears in multiple feeds or context-aware views
 * TODO Future Improvements
 ** TODO [Enhancement] Keyboard Shortcuts Help Screen
    :PROPERTIES:
