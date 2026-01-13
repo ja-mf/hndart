@@ -1,588 +1,322 @@
-#+TITLE: Hacker News Dart App - Development Roadmap
-#+AUTHOR: Development Team
-#+DATE: 2026-01-12
+#+TITLE: HNDart - Feature Development & PR Plan
+#+AUTHOR: jam
+#+DATE: 2026-01-13
 
-* TODO Manage Local Favorites with FreshRSS Sync
-  :PROPERTIES:
-  :CATEGORY: Features
-  :END:
+* Branch Organization
 
-** TODO Setup FreshRSS API Integration
-   - Research FreshRSS API for favorites management
-   - Implement authentication (API token/key)
-   - Create FreshRSS client class
-   - Handle API errors and retries
+** Development Workflow
+- *Daily Work*: =dev/all-features= (integration branch with all features)
+- *PR Submission*: Individual feature branches in priority order
+- *After PR Merge*: Rebase dependent branches on new main
 
-** TODO Design Favorites Data Model
-   - Create Favorite class/struct (story_id, comment_id, timestamp, source)
-   - Support both story and comment favorites
-   - Track sync status (local_only, synced, remote_only)
-   - Store FreshRSS article IDs for matching
+** Branch Dependency Tree
+#+BEGIN_SRC
+main
+ ├─ feature/ui-improvements          [Layer 1: Foundation]
+ │   └─ feature/story-text
+ │       └─ feature/tree-view-nav
+ │           └─ feature/comment-sorting   [Layer 2: Dependent]
+ │               └─ feature/story-sorting
+ │                   └─ feature/article-preview   [Layer 3: Independent]
+ │                       └─ feature/polling-service
+ │                           ├─ feature/nvim-preview      [Layer 4: Advanced]
+ │                           └─ feature/freshrss-favorites
+ └─ dev/all-features (merges all)
+#+END_SRC
 
-** TODO Implement Local Favorites Storage
-   - Create favorites.json storage in ~/.hndart/
-   - Implement save/load functionality
-   - Handle file migrations/upgrades
-   - Thread-safe concurrent access
+* Feature Status & PR Plan
 
-** TODO Sync Favorites with FreshRSS
-   - Fetch HN favorites from FreshRSS API
-   - Match HN entries to stories/comments in app
-   - Bi-directional sync (local → remote, remote → local)
-   - Handle conflicts/duplicates
-   - Implement periodic background sync
+** DONE [PR #1] UI Improvements (feature/ui-improvements)
+CLOSED: [2026-01-13 Mon]
+:PROPERTIES:
+:COMMITS: 2
+:FILES: lib/src/tui/story_detail.dart
+:BASE: main
+:END:
 
-** TODO Add Favorites UI/UX
-   - Add 'f' keyboard shortcut to toggle favorite
-   - Show ⭐ indicator on favorited items
-   - Create favorites list view (similar to story list)
-   - Add favorites count to status bar
-   - Show sync status indicator
+*** Changes
+- Compact post header (reduced vertical spacing)
+- Remove comment truncation (show full text)
 
-** TODO Handle Edge Cases
-   - Sync when offline
-   - Handle deleted/archived stories in FreshRSS
-   - Prevent duplicate syncing
-   - Cleanup old/expired items
-   - Test with large favorite collections
+*** PR Strategy
+- Small, non-controversial changes
+- Easy win for first PR
+- Foundation for story-text feature
 
-* DONE Article Preview Implementation
-  CLOSED: [2026-01-12 Sun]
-  :PROPERTIES:
-  :CATEGORY: Features
-  :END:
+** DONE [PR #2] Story Text Display (feature/story-text)
+CLOSED: [2026-01-13 Mon]
+:PROPERTIES:
+:COMMITS: 1
+:FILES: lib/src/models/story.dart, lib/src/api/hn_client.dart, lib/src/tui/story_detail.dart
+:BASE: feature/ui-improvements
+:END:
 
-** DONE Research Article Preview Behavior
-   CLOSED: [2026-01-12 Sun]
-   - [X] Study NetNewsWire preview functionality (uses Mercury Parser API)
-   - [X] Determined approach: rdrview + html2md + glow (local, no API)
-   - [X] Full-screen modal view (replaces detail view temporarily)
-   - [X] Fast extraction using Mozilla's Readability algorithm
+*** Changes
+- Display story body text for Ask HN/Show HN/Tell HN posts
+- HTML entity decoding
+- Shown at top of comments section with 📝 icon
 
-** DONE Design Preview UI Layout
-   CLOSED: [2026-01-12 Sun]
-   - [X] Article title (yellow, bold)
-   - [X] Article URL (cyan, dim)
-   - [X] Markdown content (scrollable)
-   - [X] Loading indicator while extracting
-   - [X] Error handling with user-friendly messages
+*** PR Strategy
+- Bug fix / missing feature
+- High value for Ask HN users
+- Depends on UI improvements
 
-** DONE Implement Content Fetching
-   CLOSED: [2026-01-12 Sun]
-   - [X] ArticleExtractor service using rdrview binary
-   - [X] Spawns process with --disable-sandbox flag
-   - [X] Extracts reader-ready HTML from any URL
-   - [X] Handles rdrview not found gracefully
-   - [X] Returns structured ExtractedArticle model
+** DONE [PR #3] Tree View Navigation (feature/tree-view-nav)
+CLOSED: [2026-01-13 Mon]
+:PROPERTIES:
+:COMMITS: 4
+:FILES: lib/src/tui/app.dart, lib/src/tui/story_detail.dart
+:BASE: feature/story-text
+:END:
 
-** DONE Build Preview Component
-   CLOSED: [2026-01-12 Sun]
-   - [X] Created ArticlePreview stateless component
-   - [X] HTML to Markdown conversion using html2md
-   - [X] ListView.builder for efficient scrolling
-   - [X] Supports j/k navigation for scrolling
-   - [X] Clean text-only rendering in terminal
+*** Changes
+- Split-screen preview layout
+- Better relative timestamps
+- Tree view with visual indentation
+- Backspace for back navigation
+- Arrow keys for expand/collapse
+- Expand/collapse all shortcuts
 
-** DONE Integrate with Story Detail View
-   CLOSED: [2026-01-12 Sun]
-   - [X] Added 'p' keyboard shortcut to trigger preview
-   - [X] Full-screen modal replaces current view
-   - [X] Press Esc/p/h/← to return to detail view
-   - [X] Maintains previous view state when exiting
-   - [X] Only shows 'p:Preview' when story has URL
+*** PR Strategy
+- Core UX improvement
+- Foundation for sorting features
+- Provides tree structure metrics
 
-** DONE Handle Content Extraction
-   CLOSED: [2026-01-12 Sun]
-   - [X] rdrview uses Mozilla Readability algorithm
-   - [X] Automatically removes ads, navigation, sidebars
-   - [X] Extracts main article content reliably
-   - [X] Preserves formatting (headers, lists, code blocks)
-   - [X] Falls back to error message if extraction fails
+** DONE [PR #4] Comment Sorting (feature/comment-sorting)
+CLOSED: [2026-01-13 Mon]
+:PROPERTIES:
+:COMMITS: 3
+:FILES: lib/src/models/comment.dart, lib/src/tui/app.dart, lib/src/tui/story_detail.dart
+:BASE: feature/tree-view-nav
+:END:
 
-** DONE Performance Optimization
-   CLOSED: [2026-01-12 Sun]
-   - [X] Async extraction doesn't block UI
-   - [X] Loading indicator during extraction
-   - [X] Error handling for failed extractions
-   - [X] Efficient scrolling with ListView.builder
+*** Changes
+- Sort by replies count
+- Sort by tree size (total descendants)
+- Sort by date (newest first)
+- Sort by last activity in thread
+- Dialog-based sort selection ('s' key)
+- Arrow navigation in dialog
 
-** DONE Split-Screen Layout
-   CLOSED: [2026-01-12 Sun]
-   - [X] Added 'v' key to toggle full/split preview layout
-   - [X] Split view shows previous content (list/comments) on left
-   - [X] Article preview on right half of screen
-   - [X] Works from both list and detail views
-   - [X] Seamless switching without losing context
+*** PR Strategy
+- Depends on tree view structure
+- Power user feature
+- Demonstrates tree metrics
 
-** DONE Better Date Formatting
-   CLOSED: [2026-01-12 Sun]
-   - [X] 30+ days shown as months (e.g., "2mo", "11mo")
-   - [X] 365+ days shown as years (e.g., "1y", "3y")
-   - [X] Applied everywhere: story list, comments, activity times
-   - [X] More readable for older content
+** DONE [PR #5] Story Sorting (feature/story-sorting)
+CLOSED: [2026-01-13 Mon]
+:PROPERTIES:
+:COMMITS: 2
+:FILES: lib/src/tui/app.dart
+:BASE: feature/comment-sorting
+:END:
 
-** DONE Tree View for Comments
-   CLOSED: [2026-01-12 Sun]
-   - [X] Press 't' to toggle tree structure view
-   - [X] Flattens all nested comments with indentation
-   - [X] Modest indentation: 2 spaces per nesting level
-   - [X] Maintains current sort mode when toggled
-   - [X] Easy overview of entire discussion structure
+*** Changes
+- Sort stories by score/points
+- Sort by comment count
+- Sort by date
+- Dialog-based selection (similar to comments)
 
-** TODO Future Enhancements
-   - [ ] Cache extracted articles to disk for offline access
-   - [ ] Add reading time estimate
-   - [ ] Support for saving articles to favorites
-   - [ ] Export article as markdown file
+*** PR Strategy
+- Similar pattern to comment sorting
+- Simple QoL feature
+- Works with any feed
 
-* Article Preview Rendering Research
-  :PROPERTIES:
-  :CATEGORY: Technical Research
-  :END:
+** DONE [PR #6] Article Preview (feature/article-preview)
+CLOSED: [2026-01-13 Mon]
+:PROPERTIES:
+:COMMITS: 7
+:FILES: lib/src/services/article_extractor.dart, lib/src/tui/app.dart, lib/src/tui/article_preview.dart, lib/src/tui/markdown_renderer.dart
+:EXTERNAL_DEP: rdrview (optional)
+:BASE: feature/story-sorting
+:END:
 
-** Problem Statement
-   The article preview feature needs to display extracted markdown content
-   in a readable, visually appealing way within the terminal UI. Multiple
-   rendering approaches have been evaluated for their feasibility, UX quality,
-   and implementation complexity.
+*** Changes
+- In-app article preview ('p' key)
+- rdrview integration for article extraction
+- Custom markdown renderer with syntax highlighting
+- Split-screen view (preview + comments)
+- Focus toggle between panels
+- Full-screen preview mode
 
-** Option 1: Glow Rendering (ANSI Styling)
-   :PROPERTIES:
-   :STATUS: Blocked - Technical Limitation
-   :END:
+*** PR Strategy
+- Self-contained feature
+- Optional external dependency (rdrview)
+- Significant UX improvement
+- Can be reviewed independently
 
-*** Overview
-    - Glow is a CLI tool that renders markdown with beautiful ANSI styling
-    - Outputs colored, formatted text using terminal escape sequences
-    - Would provide rich visual hierarchy: colors, bold, italic, etc.
+** DONE [PR #7] Polling Service (feature/polling-service)
+CLOSED: [2026-01-13 Mon]
+:PROPERTIES:
+:COMMITS: 1
+:FILES: lib/src/services/poll_service.dart, lib/src/tui/app.dart, lib/src/tui/story_list.dart, lib/src/tui/story_detail.dart
+:BASE: feature/article-preview
+:END:
 
-*** Technical Assessment
-    - Glow outputs ANSI escape codes for styling (e.g., \033[1m for bold)
-    - Nocterm's Text widget does NOT natively parse/render ANSI codes
-    - ANSI codes display literally as text (e.g., [;3m, [;1m) instead of styling
-    - Setting TextStyle(color: ...) overrides any ANSI codes
+*** Changes
+- Background polling every 5 minutes
+- Detect new stories (• indicator)
+- Detect updated stories (↻ indicator)
+- Detect new comments (dim blue background)
+- Manual refresh ('r' key)
+- Mark items as seen when viewed
 
-*** Implementation Challenges
-    - Would require writing custom ANSI escape code parser
-    - Parse sequences like \033[1m (bold), \033[3m (italic), \033[38;5;Nm (colors)
-    - Map ANSI codes to nocterm TextStyle properties
-    - Split text into multiple Text widgets with different styles
-    - Complexity: ~200+ lines of parsing code
-    - Maintenance burden for edge cases and new ANSI sequences
+*** PR Strategy
+- Required by favorites feature
+- Standalone functionality
+- Non-intrusive background service
 
-*** Pros
-    - Full markdown rendering with professional styling
-    - Leverages existing, well-maintained tool (glow)
-    - Beautiful output matching desktop markdown viewers
+** DONE [PR #8] Nvim Preview (feature/nvim-preview)
+CLOSED: [2026-01-13 Mon]
+:PROPERTIES:
+:COMMITS: 1
+:FILES: lib/src/services/simple_nvim_preview.dart, lib/src/services/freshrss_service.dart, lib/src/tui/app.dart, lib/src/api/hn_client.dart
+:EXTERNAL_DEP: tmux, nvim
+:BASE: feature/polling-service
+:END:
 
-*** Cons
-    - High implementation complexity
-    - Nocterm doesn't support ANSI natively
-    - Parser would be fragile and hard to maintain
-    - Performance overhead from parsing on every render
+*** Changes
+- Ctrl+P to open article in nvim (tmux vertical split)
+- Reuses existing nvim pane if present
+- Markdown formatted content
+- Non-blocking async operations
 
-*** Status
-    - Glow code kept in codebase for potential future use
-    - Blocked pending nocterm ANSI support or alternative approach
-    - Consider contributing ANSI parsing to nocterm upstream
+*** PR Strategy
+- Niche feature (requires tmux + nvim)
+- Low risk (doesn't affect core)
+- Appeals to terminal power users
+- NOTE: Mixed commit with FreshRSS - needs cleanup before PR
 
-** Option 2: Simple Markdown Parser (CURRENT)
-   :PROPERTIES:
-   :STATUS: Implemented
-   :END:
+** DONE [PR #9] FreshRSS Favorites (feature/freshrss-favorites)
+CLOSED: [2026-01-13 Mon]
+:PROPERTIES:
+:COMMITS: 7
+:FILES: lib/src/services/freshrss_service.dart, lib/src/services/favorites_service.dart, lib/src/tui/app.dart, lib/src/tui/story_list.dart
+:EXTERNAL_DEP: FreshRSS server, SQLite
+:BASE: feature/polling-service
+:END:
 
-*** Overview
-    - Custom lightweight markdown parser
-    - Directly converts markdown to nocterm TextStyle components
-    - Handles common markdown elements without external dependencies
+*** Changes
+- Local SQLite favorites storage (~/.hndart/favorites.db)
+- FreshRSS Google Reader API integration
+- Best-effort sync to FreshRSS
+- One-time migration of existing FreshRSS stars
+- Retry sync on feed refresh
+- Star/unstar with '*' key (Shift+8)
+- Visual indicators (★ star icon)
+- Favorites feed (tab 6)
 
-*** Features Implemented
-    - Headers (# ## ### ####): Yellow/cyan with bold
-    - Inline code (`code`): Cyan with bold highlighting
-    - Links ([text](url)): Blue text with shortened URLs
-    - Lists (- * +): Converted to bullets (•) with indentation
-    - Numbered lists: Preserved with proper formatting
-    - Images (![alt](url)): Placeholder [Image: url] in magenta
+*** Technical Details
+- Searches FreshRSS reading-list (up to 3000 items)
+- Handles old articles not in FreshRSS feed
+- Item ID caching for performance
+- Async sync in background
 
-*** Implementation Details
-    - ~150 lines of parsing code
-    - Regex-based parsing for inline elements
-    - Row of Text widgets for mixed styling within lines
-    - URL shortening: removes protocol, www, truncates to 40 chars
+*** PR Strategy
+- Most complex feature
+- External dependency (FreshRSS server)
+- Depends on polling service
+- Submit last after others are accepted
+- May need to be split into multiple PRs:
+  1. Local favorites only
+  2. FreshRSS sync
 
-*** Pros
-    - Good visual hierarchy and readability
-    - Maintainable, simple code
-    - No external dependencies
-    - Fast rendering
-    - Works within nocterm constraints
+* TODO Future Improvements
 
-*** Cons
-    - Won't match full glow styling quality
-    - No support for complex markdown (tables, HTML, etc.)
-    - Manual implementation of each markdown feature
-    - Limited compared to full markdown renderers
+** TODO [Enhancement] Keyboard Shortcuts Help Screen
+:PROPERTIES:
+:CATEGORY: UX
+:PRIORITY: High
+:END:
 
-*** Current Status
-    - Active and working
-    - Provides 80% of visual benefit with 20% of complexity
-    - Good balance for terminal UI
+*** Implementation Ideas
+- Press '?' to show help overlay
+- List all keyboard shortcuts grouped by context:
+  - List View: j/k, Enter, Tab, etc.
+  - Detail View: j/k, u, s, p, etc.
+  - Preview Mode: Tab, q, etc.
+- Display current keybindings dynamically
+- Dismiss with any key or Escape
 
-** Option 3: Plain Markdown (Fallback)
-   :PROPERTIES:
-   :STATUS: Available as fallback
-   :END:
+*** Benefits
+- Discoverability of features
+- Reduces learning curve
+- No need to check documentation
 
-*** Overview
-    - Display raw markdown text without any styling
-    - Simplest possible implementation
-
-*** Pros
-    - Zero complexity
-    - Always works
-    - Markdown is self-documenting (readable as-is)
-
-*** Cons
-    - No visual hierarchy
-    - Less aesthetically pleasing
-    - Harder to scan/read long articles
-
-*** Status
-    - Available as fallback if markdown parser fails
-    - Not currently used
-
-** Option 4: Embedded Neovim Instance
-   :PROPERTIES:
-   :STATUS: Proposed - Not Implemented
-   :PRIORITY: High Interest
-   :END:
-
-*** Overview
-    - Spawn nvim instance within the preview panel
-    - Write markdown to temporary file
-    - Open file in nvim with markdown plugins
-    - User gets full nvim functionality: folding, navigation, plugins
-
-*** Technical Approach
-    - Create temporary markdown file in /tmp
-    - Spawn nvim process in embedded mode
-    - Allocate terminal region for nvim (split view)
-    - nvim renders in its own pseudo-terminal
-    - Pass through keyboard input when preview focused
-
-*** Required Components
-    1. PTY (pseudo-terminal) allocation for nvim
-    2. Terminal multiplexing to show nvim + rest of TUI
-    3. Input routing: send keys to nvim when preview focused
-    4. File lifecycle: create temp file, cleanup on exit
-    5. nvim configuration: readonly mode, markdown plugins
-
-*** Implementation Complexity
-    - Medium-High complexity (~200-300 lines)
-    - PTY handling in Dart (pty package available)
-    - Terminal region management (nocterm may not support)
-    - Input multiplexing between app and nvim
-    - Process lifecycle management
-    - Error handling (nvim not installed, crashes, etc.)
-
-*** Pros
-    - BEST markdown rendering (uses user's nvim config)
-    - Folding, navigation, search built-in
-    - Syntax highlighting from nvim plugins
-    - Familiar interface for vim users
-    - Powerful: run any nvim command
-    - Could edit and save changes
-
-*** Cons
-    - Requires nvim installed on system
-    - Complex terminal multiplexing
-    - May conflict with nocterm's rendering
-    - Input handling complexity (modal editing)
-    - Not all users use nvim
-    - Harder to debug nested terminal issues
-
-*** Key Challenges
-    1. Terminal Multiplexing
-       - Nocterm may not support embedding external terminal apps
-       - Would need to manually manage terminal regions
-       - ANSI escape sequences for region control
-    
-    2. Input Routing
-       - Need to detect when preview is focused
-       - Route keyboard input to nvim process stdin
-       - Handle nvim mode changes (normal, insert, visual)
-    
-    3. Process Management
-       - Spawn nvim in embedded/headless mode
-       - Kill nvim cleanly on exit
-       - Handle nvim crashes gracefully
-    
-    4. File Management
-       - Create temp file with .md extension
-       - Write article content
-       - Monitor for changes if allowing edits
-       - Cleanup temp files
-
-*** Required Dart Packages
-    - pty: ^0.2.0 (pseudo-terminal support)
-    - path: Already used for file paths
-    - Consider: process_run for better process control
-
-*** nvim Command
-    #+BEGIN_SRC sh
-    # Readonly markdown preview
-    nvim -R --cmd 'set ft=markdown' /tmp/hndart_preview_<id>.md
-    
-    # Or with specific settings
-    nvim -R +'setlocal nomodifiable' +'setlocal readonly' \
-         +'syntax on' +'set ft=markdown' /tmp/preview.md
-    #+END_SRC
-
-*** User Configuration
-    - Could read from ~/.hndart/preview_config
-    - Specify: nvim path, extra args, plugins to load
-    - Fallback to simple renderer if nvim unavailable
-
-*** Investigation Needed
-    - [ ] Test if nocterm can embed external processes
-    - [ ] Research pty package capabilities in Dart
-    - [ ] Prototype minimal nvim embedding
-    - [ ] Check terminal region allocation
-    - [ ] Test input routing mechanisms
-    - [ ] Benchmark performance vs simple renderer
-
-*** Potential Alternative: tmux Integration
-    - Instead of embedding, use tmux to split pane
-    - Launch nvim in adjacent tmux pane
-    - Simpler process management
-    - Requires tmux installed and running
-    - Less integrated UX
-
-*** Decision Pending
-    - Research required before commitment
-    - High value if achievable (best UX for vim users)
-    - Would make hndart unique among HN clients
-    - Consider as v2.0 feature after core stability
-
-** Option 5: Kitty Graphics Protocol (Images)
-   :PROPERTIES:
-   :STATUS: Researched - Not Implemented
-   :APPLIES_TO: Option 1, 2, 3
-   :END:
-
-*** Overview
-    - Kitty terminal supports inline image display
-    - Could display images from markdown ![alt](url) syntax
-    - Images would appear inline in article previews
-    - Works alongside any text rendering option
-
-*** Implementation Requirements
-    - Download image from URL
-    - Encode image as base64
-    - Send Kitty graphics protocol escape sequence
-    - Handle image sizing and placement
-    - Fallback for non-Kitty terminals
-
-*** Kitty Protocol Basics
-    #+BEGIN_SRC
-    # Escape sequence format
-    \033_Ga=T,f=100,t=d;<base64_image_data>\033\\
-    
-    # Parameters:
-    # a=T: transmit and display
-    # f=100: PNG format
-    # t=d: direct transmission
-    #+END_SRC
-
-*** Complexity Assessment
-    - Medium complexity (~100-150 lines)
-    - Image downloading and caching
-    - Base64 encoding
-    - Terminal detection (is Kitty?)
-    - Image dimension calculation
-
-*** Pros
-    - Rich media in articles
-    - Better for tutorials, screenshots
-    - Unique feature for terminal HN client
-
-*** Cons
-    - Only works in Kitty terminal
-    - Image download latency
-    - Bandwidth usage
-    - Security concerns (untrusted images)
+** TODO [Enhancement] Search/Filter Stories
+:PROPERTIES:
+:CATEGORY: Features
+:PRIORITY: Medium
+:END:
 
 *** Current Status
-    - Image markdown detected and shown as placeholder
-    - Full implementation deferred
-    - Would be valuable addition to any rendering option
+- Algolia search exists ('/' key)
+- Works globally across all HN
 
-*** Resources
-    - Kitty protocol: https://sw.kovidgoyal.net/kitty/graphics-protocol/
-    - Consider: http package for downloads, image library for processing
+*** Proposed Improvements
+- Local filter within current feed (Ctrl+F)
+- Filter by:
+  - Title text
+  - Author
+  - Domain
+  - Points threshold
+  - Comment count threshold
+- Highlight matches
+- Show filter count
+- Clear filter (Escape)
 
-** Current Decision & Roadmap
+*** Benefits
+- Quick navigation in long feeds
+- Find specific stories without global search
+- Complementary to Algolia search
 
-*** Active Solution
-    Using Option 2: Simple Markdown Parser
-    - Implemented and working
-    - Good balance of features vs complexity
-    - Sufficient for current needs
+* Configuration
 
-*** Future Exploration Priority
-    1. Option 4: Embedded Neovim (High interest, needs research)
-    2. Option 5: Kitty Images (Medium priority, enhances all options)
-    3. Option 1: Glow/ANSI (Low priority, blocked by nocterm)
+** Environment Variables
+#+BEGIN_SRC bash
+# FreshRSS Configuration
+FRESHRSS_URL=http://bugger:8080      # Default
+FRESHRSS_USER=jam                     # Default
+FRESHRSS_PASS=mongoose                # Default
 
-*** Next Steps
-    - [ ] Prototype nvim embedding to assess feasibility
-    - [ ] Document findings in this file
-    - [ ] If nvim works: make it configurable option
-    - [ ] If nvim blocked: enhance simple parser with more features
+# Future: Custom config
+HNDART_CONFIG=~/.hndart/config.toml   # Not yet implemented
+#+END_SRC
 
-* TODO Search and Filter Implementation
-  :PROPERTIES:
-  :CATEGORY: Features
-  :END:
+** Data Directories
+- =~/.hndart/favorites.db= - Local favorites SQLite database
+- =~/.hndart/poll_state.json= - Polling service state (future)
+- =~/.hndart/config.toml= - User configuration (future)
 
-** TODO Design Search/Filter UI
-   - Create search input component with TextField
-   - Search bar appears at top of view when activated
-   - Show search query and match count
-   - Clear visual indication when filter is active
-   - Keyboard shortcut to toggle search mode (e.g., '/')
+* Development Notes
 
-** TODO Implement Story List Filtering
-   - Filter stories by title, author, or URL
-   - Live filtering as user types
-   - Show only matching stories in list
-   - Highlight matched text in yellow/cyan
-   - Display count: "5 of 75 stories"
-   - Clear filter with Esc or backspace on empty query
+** Testing Checklist (before submitting PR)
+- [ ] dart analyze lib/ (no issues)
+- [ ] dart test (all tests pass)
+- [ ] Manual testing in terminal
+- [ ] Check for merge conflicts with main
+- [ ] Update documentation if needed
+- [ ] Rebase on latest main
+- [ ] Clean commit history
 
-** TODO Implement Comment Filtering
-   - Filter comments by author or text content
-   - Option 1: Show only matching comments (collapse non-matches)
-   - Option 2: Highlight matches but show all (like live grep)
-   - Navigate between matches with n/N keys
-   - Show match position: "Match 3 of 12"
-   - Preserve tree structure when filtering
+** Code Style
+- Follow existing patterns in codebase
+- Minimal comments (code should be self-documenting)
+- Use descriptive variable names
+- Keep methods focused and small
 
-** TODO Implement Article Preview Search
-   - Search within article preview text
-   - Highlight all occurrences of search term
-   - Jump between matches with n/N
-   - Show current match position in status bar
-   - Case-insensitive by default, toggle with flag
+** External Dependencies
+| Dependency | Required | Feature |
+|------------|----------|---------|
+| rdrview    | Optional | Article preview |
+| tmux       | Optional | Nvim preview |
+| nvim       | Optional | Nvim preview |
+| FreshRSS   | Optional | Favorites sync |
+| SQLite     | Yes      | Local favorites |
 
-** TODO Text Highlighting
-   - Highlight matched text with distinct color (yellow bg?)
-   - Support multiple match highlighting
-   - Handle partial word matches
-   - Efficient rendering (don't slow down on large texts)
-   - Clear highlighting when search is cleared
+* Archive (Old Planning)
+:PROPERTIES:
+:ARCHIVE: t
+:END:
 
-** TODO Search State Management
-   - Persist search query across navigation
-   - Option to clear search when changing views
-   - Remember last search query per view type
-   - Search history (up/down arrows in search input)
-   - Quick search: press '/' to activate, type, instant filter
-
-** TODO Advanced Search Features (Optional)
-   - Regex support with flag (e.g., '/r' prefix)
-   - Case-sensitive search toggle
-   - Whole word matching
-   - Search within specific fields (title:, author:, etc.)
-   - Date range filtering
-   - Score/points threshold filtering
-
-** TODO Performance Optimization
-   - Debounce search input for live filtering
-   - Incremental search for large comment threads
-   - Cache filter results
-   - Efficient text highlighting algorithm
-   - Handle very long texts gracefully
-
-* TODO UI/UX Fixes and Improvements
-  :PROPERTIES:
-  :CATEGORY: Features
-  :END:
-
-** DONE Fix Comment Display Truncation
-   CLOSED: [2026-01-12 Sun]
-   - [X] Remove 500-character truncation limit
-   - [X] Display comments in full length
-   - [X] Prepare for future "see more" feature
-
-** DONE Add Backspace as Back Navigation
-   CLOSED: [2026-01-12 Sun]
-   - [X] Support backspace in detail view to go back to list
-   - [X] Support backspace in nested comments to go up one level
-   - [X] Mirror arrow-left behavior
-
-** DONE Improve Tree View Navigation
-   CLOSED: [2026-01-12 Sun]
-   - [X] Add arrow-right to expand subtree when in tree view
-   - [X] Add arrow-left to collapse subtree when in tree view  
-   - [X] Keep enter for opening tree normally
-   - [X] Add visual indicators for collapse state
-
-** DONE Fix Sort Dialog Conflicts
-   CLOSED: [2026-01-12 Sun]
-   - [X] Change tree sort key from 'T' to 'Z' to avoid clash with tree view toggle
-   - [X] Make sort dialog navigable with arrow keys
-   - [X] Make sort dialog selectable like a menu
-   - [X] Update status bar hints and dialog text
-
-** DONE Add Sorting to Story List
-   CLOSED: [2026-01-12 Sun]
-   - [X] Implement sort mode for story list
-   - [X] Support sort by score, date, comments
-   - [X] Add 's' key for sort dialog in list view
-   - [X] Share sort dialog component pattern
-   - [X] Arrow navigation in story sort dialog
-
-* BACKLOG Future Improvements
-  :PROPERTIES:
-  :CATEGORY: Nice to Have
-  :END:
-
-** TODO Advanced Search and Filters
-   - Search within favorites
-   - Filter by date range, author, source
-   - Full-text search of comment content
-
-** TODO Export Functionality
-   - Export favorites as JSON/CSV
-   - Export comments as markdown
-   - Share interesting threads
-
-** TODO Reading List Features
-   - Mark as read/unread
-   - Save for later
-   - Archiving old items
-
-** TODO Performance Monitoring
-   - Track API response times
-   - Monitor sync success rates
-   - Log performance metrics
-
-** TODO Offline Support
-   - Cache stories and comments
-   - Work without internet connection
-   - Queue local changes for sync
-
-* NOTES
-
-  Key Decisions:
-  - Store favorites in ~/.hndart/favorites.json
-  - FreshRSS sync bidirectional with conflict resolution
-  - Preview mode should be toggleable, not forced
-  - Terminal-only rendering, no external browsers in preview
-
-  Dependencies to Check:
-  - HTML parsing library (html package)
-  - Article extraction (readability-style algorithm)
-  - FreshRSS API documentation
-  - Terminal width handling
+See =hndart.org.bak= for original planning document with detailed implementation notes.
