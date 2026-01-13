@@ -2,7 +2,7 @@ import 'package:nocterm/nocterm.dart';
 
 import '../models/story.dart';
 import '../services/poll_service.dart';
-import '../services/freshrss_service.dart';
+import '../services/favorites_service.dart';
 
 class StoryList extends StatelessComponent {
   final List<Story> stories;
@@ -10,7 +10,7 @@ class StoryList extends StatelessComponent {
   final bool isLoading;
   final ScrollController? scrollController;
   final PollService? pollService;
-  final FreshRSSService? freshRSSService;
+  final FavoritesService? favoritesService;
 
   const StoryList({
     required this.stories,
@@ -18,7 +18,7 @@ class StoryList extends StatelessComponent {
     required this.isLoading,
     this.scrollController,
     this.pollService,
-    this.freshRSSService,
+    this.favoritesService,
   });
 
   String _formatRelativeTime(int unixTimestamp) {
@@ -84,7 +84,7 @@ class StoryList extends StatelessComponent {
         final highEngagement = _hasHighEngagement(story);
         final isNew = pollService?.isStoryNew(story.id) ?? false;
         final isUpdated = pollService?.isStoryUpdated(story.id) ?? false;
-        final isFavorited = freshRSSService?.isStoryStarred(story.id) ?? false;
+        final isFavorited = favoritesService?.isStoryStarred(story.id) ?? false;
 
         return Container(
           padding: EdgeInsets.symmetric(horizontal: 1),

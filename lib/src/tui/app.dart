@@ -10,6 +10,7 @@ import '../services/article_extractor.dart';
 import '../services/poll_service.dart';
 import '../services/simple_nvim_preview.dart';
 import '../services/freshrss_service.dart';
+import '../services/favorites_service.dart';
 import 'article_preview.dart';
 import 'feed_selector.dart';
 import 'search_view.dart';
@@ -75,9 +76,11 @@ class _HnAppState extends State<HnApp> {
   bool _showStorySortDialog = false;
   int _selectedStorySortOption = 0;
 
-  // FreshRSS service for favorites
+  // FreshRSS service for best-effort sync
   FreshRSSService? _freshRSSService;
-  List<int> _favoriteStoryIds = [];
+  
+  // Local favorites storage (source of truth)
+  late final FavoritesService _favoritesService;
 
   // Comment state for detail view - hierarchical navigation
   List<CommentLevel> _commentStack = [];
@@ -111,6 +114,16 @@ class _HnAppState extends State<HnApp> {
     _pollService = PollService(_client);
     _pollService.startPolling(() => setState(() {}));
     _nvimPreview = SimpleNvimPreview();
+    _favoritesService = FavoritesService();
+    
+    // Initialize services and load data
+    _initializeServices();
+  }
+  
+  /// Initialize FreshRSS and Favorites services
+  Future<void> _initializeServices() async {
+    // Initialize local favorites DB
+    await _favoritesService.init();
     
     // Initialize FreshRSS if credentials are available
     final freshRSSUrl = Platform.environment['FRESHRSS_URL'] ?? 'http://bugger:8080';
@@ -123,11 +136,23 @@ class _HnAppState extends State<HnApp> {
       password: freshRSSPass,
     );
     
-    // Pre-load favorites cache in background
-    _freshRSSService!.fetchStarredItems().catchError((_) {
-      // Silently ignore errors during initial cache load
-      return <HNFavorite>[];
-    });
+    // One-time migration: Import FreshRSS stars to local DB
+    try {
+      final freshRSSFavorites = await _freshRSSService!.fetchStarredItems();
+      for (final fav in freshRSSFavorites) {
+        await _favoritesService.importFromFreshRSS(
+          storyId: fav.storyId,
+          title: fav.title,
+          url: fav.url,
+          author: fav.author,
+          points: fav.points,
+          commentCount: fav.commentCount,
+          timestamp: fav.timestamp,
+        );
+      }
+    } catch (e) {
+      // Silently ignore errors during migration
+    }
     
     _loadStories();
   }
@@ -136,6 +161,7 @@ class _HnAppState extends State<HnApp> {
   void dispose() {
     _pollService.dispose();
     _nvimPreview.dispose();
+    _favoritesService.dispose();
     _client.close();
     _commentScrollController.dispose();
     _storyScrollController.dispose();
@@ -152,23 +178,29 @@ class _HnAppState extends State<HnApp> {
     // Reset scroll position for new feed
     _storyScrollController.jumpTo(0);
 
-    // Refresh favorites cache from FreshRSS on every feed load
+    // Try to sync pending favorites to FreshRSS on every feed refresh
     if (_freshRSSService != null) {
       try {
-        await _freshRSSService!.fetchStarredItems();
+        final pendingIds = _favoritesService.getPendingSyncIds();
+        if (pendingIds.isNotEmpty) {
+          final syncedIds = await _freshRSSService!.syncStoriesToFreshRSS(pendingIds);
+          // Mark successfully synced stories
+          for (final storyId in syncedIds) {
+            await _favoritesService.markAsSynced(storyId);
+          }
+        }
       } catch (e) {
-        // Silently fail - favorites cache refresh is not critical
+        // Silently fail - sync is best-effort
       }
     }
 
     List<int> ids;
     
     if (_currentFeed == FeedType.favorites) {
-      // Load favorites from FreshRSS
+      // Load favorites from local DB
       try {
-        final favorites = await _freshRSSService!.fetchStarredItems();
-        _favoriteStoryIds = favorites.map((f) => f.storyId).toList();
-        ids = _favoriteStoryIds;
+        final favorites = await _favoritesService.getAllFavorites();
+        ids = favorites.map((f) => f['story_id'] as int).toList();
       } catch (e) {
         // Failed to load favorites, show empty list
         setState(() {
@@ -343,33 +375,50 @@ class _HnAppState extends State<HnApp> {
   
   /// Toggle favorite status of a story
   Future<void> _toggleFavorite(Story story) async {
-    if (_freshRSSService == null) return;
+    final isStarred = _favoritesService.isStoryStarred(story.id);
     
-    final isStarred = _freshRSSService!.isStoryStarred(story.id);
-    
-    bool success;
     if (isStarred) {
-      success = await _freshRSSService!.unstarStory(story.id);
-    } else {
-      success = await _freshRSSService!.starStory(story.id);
-    }
-    
-    if (success) {
-      // Force UI update to show star icon change immediately
-      setState(() {
-        // The cache was already updated in starStory/unstarStory
-        // This setState triggers rebuild to show visual change
-      });
+      // Unstar: remove from local DB
+      await _favoritesService.unstarStory(story.id);
       
-      // If we're in the favorites feed and we unstarred, remove from current list
-      if (_currentFeed == FeedType.favorites && isStarred) {
+      // Try to unstar in FreshRSS (best-effort)
+      if (_freshRSSService != null) {
+        _freshRSSService!.unstarStory(story.id);
+      }
+      
+      // If we're in the favorites feed, remove from current list
+      if (_currentFeed == FeedType.favorites) {
         setState(() {
           _stories = _stories.where((s) => s.id != story.id).toList();
           if (_selectedIndex >= _stories.length && _stories.isNotEmpty) {
             _selectedIndex = _stories.length - 1;
           }
         });
+      } else {
+        setState(() {});
       }
+    } else {
+      // Star: add to local DB
+      await _favoritesService.starStory(
+        storyId: story.id,
+        title: story.title,
+        url: story.url,
+        author: story.author,
+        points: story.score,
+        commentCount: story.commentCount,
+        timestamp: story.time,
+      );
+      
+      // Try to star in FreshRSS (best-effort, async in background)
+      if (_freshRSSService != null) {
+        _freshRSSService!.starStory(story.id).then((success) {
+          if (success) {
+            _favoritesService.markAsSynced(story.id);
+          }
+        });
+      }
+      
+      setState(() {});
     }
   }
 
@@ -1304,7 +1353,7 @@ class _HnAppState extends State<HnApp> {
               isLoading: _isLoading,
               scrollController: _storyScrollController,
               pollService: _pollService,
-              freshRSSService: _freshRSSService,
+              favoritesService: _favoritesService,
             );
 
       return Row(
@@ -1360,7 +1409,7 @@ class _HnAppState extends State<HnApp> {
       isLoading: _isLoading,
       scrollController: _storyScrollController,
       pollService: _pollService,
-      freshRSSService: _freshRSSService,
+      favoritesService: _favoritesService,
     );
   }
 
