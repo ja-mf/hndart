@@ -2,6 +2,7 @@ import 'package:nocterm/nocterm.dart';
 
 import '../models/story.dart';
 import '../services/poll_service.dart';
+import '../services/favorites_service.dart';
 
 class StoryList extends StatelessComponent {
   final List<Story> stories;
@@ -9,6 +10,7 @@ class StoryList extends StatelessComponent {
   final bool isLoading;
   final ScrollController? scrollController;
   final PollService? pollService;
+  final FavoritesService? favoritesService;
 
   const StoryList({
     required this.stories,
@@ -16,6 +18,7 @@ class StoryList extends StatelessComponent {
     required this.isLoading,
     this.scrollController,
     this.pollService,
+    this.favoritesService,
   });
 
   String _formatRelativeTime(int unixTimestamp) {
@@ -81,38 +84,53 @@ class StoryList extends StatelessComponent {
         final highEngagement = _hasHighEngagement(story);
         final isNew = pollService?.isStoryNew(story.id) ?? false;
         final isUpdated = pollService?.isStoryUpdated(story.id) ?? false;
+        final isFavorited = favoritesService?.isStoryStarred(story.id) ?? false;
 
         return Container(
           padding: EdgeInsets.symmetric(horizontal: 1),
           decoration: isSelected
               ? BoxDecoration(color: Colors.brightBlack)
-              : (isNew || isUpdated)
-                  ? BoxDecoration(color: Colors.blue) // Dim highlight for new/updated stories
-                  : null,
+              : null,
           child: Row(
             children: [
-              // Index
-              SizedBox(
-                width: 4,
-                child: Text(
-                  '${index + 1}.',
+              // Star indicator for favorited stories
+              if (isFavorited)
+                Text(
+                  '★ ',
                   style: TextStyle(
-                    color: isSelected ? Colors.white : Colors.yellow,
-                    fontWeight: isSelected ? FontWeight.normal : FontWeight.dim,
+                    color: isSelected ? Colors.brightYellow : Colors.yellow,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
-              ),
-              // Hot indicator
+              // Update indicator (↻ for updated stories)
+              if (isUpdated && !isNew)
+                Text(
+                  '↻ ',
+                  style: TextStyle(
+                    color: isSelected ? Colors.brightCyan : Colors.cyan,
+                  ),
+                ),
+              // New indicator for new stories
+              if (isNew)
+                Text(
+                  '• ',
+                  style: TextStyle(
+                    color: isSelected ? Colors.brightGreen : Colors.green,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              // Hot indicator (up arrow instead of fire)
               if (hot)
                 Text(
-                  '🔥',
+                  '↑ ',
                   style: TextStyle(
                     color: isSelected ? Colors.brightRed : Colors.red,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
               // Score
               SizedBox(
-                width: hot ? 4 : 5,
+                width: hot || isFavorited || isNew || isUpdated ? 4 : 5,
                 child: Text(
                   '${story.score}',
                   style: TextStyle(

@@ -6,6 +6,10 @@ class FreshRSSService {
   final String username;
   final String password;
   String? _authToken;
+  String? _editToken;
+  
+  // HN feed stream ID in FreshRSS
+  static const String hnFeedStreamId = 'feed/39';
 
   FreshRSSService({
     required this.baseUrl,
@@ -69,10 +73,199 @@ class FreshRSSService {
         }
       }
       
+      // Update cache
+      _updateStarredCache(favorites);
+      
       return favorites;
     } else {
       throw Exception('Failed to fetch starred items: ${response.statusCode}');
     }
+  }
+  
+  /// Get edit token (required for star/unstar operations)
+  Future<String> _getEditToken() async {
+    if (_editToken != null) {
+      return _editToken!;
+    }
+    
+    if (_authToken == null) {
+      await authenticate();
+    }
+    
+    final url = Uri.parse('$baseUrl/api/greader.php/reader/api/0/token');
+    final response = await http.get(
+      url,
+      headers: {
+        'Authorization': 'GoogleLogin auth=$_authToken',
+      },
+    );
+    
+    if (response.statusCode == 200) {
+      _editToken = response.body.trim();
+      return _editToken!;
+    } else {
+      throw Exception('Failed to get edit token: ${response.statusCode}');
+    }
+  }
+  
+  /// Find FreshRSS item ID for a HN story by searching reading-list
+  /// Limited to 3 pages (3000 items) to avoid excessive memory usage
+  Future<String?> _findItemIdForStory(int storyId) async {
+    // Check cache first
+    if (_storyToItemId.containsKey(storyId)) {
+      return _storyToItemId[storyId];
+    }
+    
+    if (_authToken == null) {
+      await authenticate();
+    }
+    
+    final hnUrlPattern = 'item?id=$storyId';
+    String? continuation;
+    int pageCount = 0;
+    const maxPages = 3; // Limit to 3000 items to avoid memory issues
+    
+    // Search through reading-list with limited pagination
+    while (pageCount < maxPages) {
+      final urlStr = continuation != null
+        ? '$baseUrl/api/greader.php/reader/api/0/stream/contents/user/-/state/com.google/reading-list?n=1000&c=$continuation'
+        : '$baseUrl/api/greader.php/reader/api/0/stream/contents/user/-/state/com.google/reading-list?n=1000';
+      
+      final url = Uri.parse(urlStr);
+      final response = await http.get(
+        url,
+        headers: {
+          'Authorization': 'GoogleLogin auth=$_authToken',
+        },
+      );
+      
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body) as Map<String, dynamic>;
+        final items = data['items'] as List<dynamic>;
+        
+        // Search current page
+        for (final item in items) {
+          final summary = item['summary'] as Map<String, dynamic>?;
+          final content = summary?['content'] as String? ?? '';
+          
+          if (content.contains(hnUrlPattern)) {
+            final itemId = item['id'] as String;
+            _storyToItemId[storyId] = itemId;
+            return itemId;
+          }
+        }
+        
+        // Try next page if available
+        continuation = data['continuation'] as String?;
+        if (continuation == null || continuation.isEmpty) {
+          break; // No more pages
+        }
+        pageCount++;
+      } else {
+        break; // API error
+      }
+    }
+    
+    return null;
+  }
+  
+  /// Star a HN story in FreshRSS (best-effort, returns false if not in feed)
+  Future<bool> starStory(int storyId) async {
+    try {
+      final token = await _getEditToken();
+      
+      // Find the FreshRSS item ID for this story
+      final itemId = await _findItemIdForStory(storyId);
+      if (itemId == null) {
+        return false; // Story not found in FreshRSS (too old or not in feed)
+      }
+      
+      final url = Uri.parse('$baseUrl/api/greader.php/reader/api/0/edit-tag');
+      final response = await http.post(
+        url,
+        headers: {
+          'Authorization': 'GoogleLogin auth=$_authToken',
+        },
+        body: {
+          'i': itemId,
+          'a': 'user/-/state/com.google/starred',
+          'T': token,
+        },
+      );
+      
+      if (response.statusCode == 200 && response.body.trim() == 'OK') {
+        _favoriteStoryIds.add(storyId);
+        return true;
+      }
+      return false;
+    } catch (e) {
+      return false;
+    }
+  }
+  
+  /// Unstar a HN story in FreshRSS
+  Future<bool> unstarStory(int storyId) async {
+    try {
+      final token = await _getEditToken();
+      
+      // Find the FreshRSS item ID for this story
+      final itemId = await _findItemIdForStory(storyId);
+      if (itemId == null) {
+        return false; // Story not found in FreshRSS
+      }
+      
+      final url = Uri.parse('$baseUrl/api/greader.php/reader/api/0/edit-tag');
+      final response = await http.post(
+        url,
+        headers: {
+          'Authorization': 'GoogleLogin auth=$_authToken',
+        },
+        body: {
+          'i': itemId,
+          'r': 'user/-/state/com.google/starred',
+          'T': token,
+        },
+      );
+      
+      if (response.statusCode == 200 && response.body.trim() == 'OK') {
+        _favoriteStoryIds.remove(storyId);
+        return true;
+      }
+      return false;
+    } catch (e) {
+      return false;
+    }
+  }
+  
+  /// Check if a story is starred
+  bool isStoryStarred(int storyId) {
+    // Check in our cached favorite list
+    return _favoriteStoryIds.contains(storyId);
+  }
+  
+  /// Attempt to sync a batch of story IDs to FreshRSS
+  /// Returns set of successfully synced story IDs
+  Future<Set<int>> syncStoriesToFreshRSS(Set<int> storyIds) async {
+    final synced = <int>{};
+    
+    for (final storyId in storyIds) {
+      final success = await starStory(storyId);
+      if (success) {
+        synced.add(storyId);
+      }
+    }
+    
+    return synced;
+  }
+  
+  Set<int> _favoriteStoryIds = {};
+  
+  // Cache mapping HN story ID -> FreshRSS item ID
+  final Map<int, String> _storyToItemId = {};
+  
+  /// Update local cache of starred story IDs
+  void _updateStarredCache(List<HNFavorite> favorites) {
+    _favoriteStoryIds = favorites.map((f) => f.storyId).toSet();
   }
 
   /// Parse a FreshRSS item and extract HN story ID if it's a HN link

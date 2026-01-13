@@ -10,6 +10,7 @@ import '../services/article_extractor.dart';
 import '../services/poll_service.dart';
 import '../services/simple_nvim_preview.dart';
 import '../services/freshrss_service.dart';
+import '../services/favorites_service.dart';
 import 'article_preview.dart';
 import 'feed_selector.dart';
 import 'search_view.dart';
@@ -75,9 +76,11 @@ class _HnAppState extends State<HnApp> {
   bool _showStorySortDialog = false;
   int _selectedStorySortOption = 0;
 
-  // FreshRSS service for favorites
+  // FreshRSS service for best-effort sync
   FreshRSSService? _freshRSSService;
-  List<int> _favoriteStoryIds = [];
+  
+  // Local favorites storage (source of truth)
+  late final FavoritesService _favoritesService;
 
   // Comment state for detail view - hierarchical navigation
   List<CommentLevel> _commentStack = [];
@@ -111,6 +114,16 @@ class _HnAppState extends State<HnApp> {
     _pollService = PollService(_client);
     _pollService.startPolling(() => setState(() {}));
     _nvimPreview = SimpleNvimPreview();
+    _favoritesService = FavoritesService();
+    
+    // Initialize services and load data
+    _initializeServices();
+  }
+  
+  /// Initialize FreshRSS and Favorites services
+  Future<void> _initializeServices() async {
+    // Initialize local favorites DB
+    await _favoritesService.init();
     
     // Initialize FreshRSS if credentials are available
     final freshRSSUrl = Platform.environment['FRESHRSS_URL'] ?? 'http://bugger:8080';
@@ -123,6 +136,24 @@ class _HnAppState extends State<HnApp> {
       password: freshRSSPass,
     );
     
+    // One-time migration: Import FreshRSS stars to local DB
+    try {
+      final freshRSSFavorites = await _freshRSSService!.fetchStarredItems();
+      for (final fav in freshRSSFavorites) {
+        await _favoritesService.importFromFreshRSS(
+          storyId: fav.storyId,
+          title: fav.title,
+          url: fav.url,
+          author: fav.author,
+          points: fav.points,
+          commentCount: fav.commentCount,
+          timestamp: fav.timestamp,
+        );
+      }
+    } catch (e) {
+      // Silently ignore errors during migration
+    }
+    
     _loadStories();
   }
 
@@ -130,6 +161,7 @@ class _HnAppState extends State<HnApp> {
   void dispose() {
     _pollService.dispose();
     _nvimPreview.dispose();
+    _favoritesService.dispose();
     _client.close();
     _commentScrollController.dispose();
     _storyScrollController.dispose();
@@ -146,14 +178,29 @@ class _HnAppState extends State<HnApp> {
     // Reset scroll position for new feed
     _storyScrollController.jumpTo(0);
 
+    // Try to sync pending favorites to FreshRSS on every feed refresh
+    if (_freshRSSService != null) {
+      try {
+        final pendingIds = _favoritesService.getPendingSyncIds();
+        if (pendingIds.isNotEmpty) {
+          final syncedIds = await _freshRSSService!.syncStoriesToFreshRSS(pendingIds);
+          // Mark successfully synced stories
+          for (final storyId in syncedIds) {
+            await _favoritesService.markAsSynced(storyId);
+          }
+        }
+      } catch (e) {
+        // Silently fail - sync is best-effort
+      }
+    }
+
     List<int> ids;
     
     if (_currentFeed == FeedType.favorites) {
-      // Load favorites from FreshRSS
+      // Load favorites from local DB
       try {
-        final favorites = await _freshRSSService!.fetchStarredItems();
-        _favoriteStoryIds = favorites.map((f) => f.storyId).toList();
-        ids = _favoriteStoryIds;
+        final favorites = await _favoritesService.getAllFavorites();
+        ids = favorites.map((f) => f['story_id'] as int).toList();
       } catch (e) {
         // Failed to load favorites, show empty list
         setState(() {
@@ -324,6 +371,55 @@ class _HnAppState extends State<HnApp> {
     content.writeln(article.markdown);
     
     await _nvimPreview.openInNvim(_selectedStory!.title, content.toString());
+  }
+  
+  /// Toggle favorite status of a story
+  Future<void> _toggleFavorite(Story story) async {
+    final isStarred = _favoritesService.isStoryStarred(story.id);
+    
+    if (isStarred) {
+      // Unstar: remove from local DB
+      await _favoritesService.unstarStory(story.id);
+      
+      // Try to unstar in FreshRSS (best-effort)
+      if (_freshRSSService != null) {
+        _freshRSSService!.unstarStory(story.id);
+      }
+      
+      // If we're in the favorites feed, remove from current list
+      if (_currentFeed == FeedType.favorites) {
+        setState(() {
+          _stories = _stories.where((s) => s.id != story.id).toList();
+          if (_selectedIndex >= _stories.length && _stories.isNotEmpty) {
+            _selectedIndex = _stories.length - 1;
+          }
+        });
+      } else {
+        setState(() {});
+      }
+    } else {
+      // Star: add to local DB
+      await _favoritesService.starStory(
+        storyId: story.id,
+        title: story.title,
+        url: story.url,
+        author: story.author,
+        points: story.score,
+        commentCount: story.commentCount,
+        timestamp: story.time,
+      );
+      
+      // Try to star in FreshRSS (best-effort, async in background)
+      if (_freshRSSService != null) {
+        _freshRSSService!.starStory(story.id).then((success) {
+          if (success) {
+            _favoritesService.markAsSynced(story.id);
+          }
+        });
+      }
+      
+      setState(() {});
+    }
   }
 
   /// Toggle preview layout (full/split)
@@ -715,6 +811,15 @@ class _HnAppState extends State<HnApp> {
       }
       return true;
     }
+    
+    // Toggle favorite (star/unstar in FreshRSS) - using * key
+    if (key == LogicalKey.asterisk || (key == LogicalKey.digit8 && event.modifiers.shift)) {
+      if (_stories.isNotEmpty && _freshRSSService != null) {
+        final story = _stories[_selectedIndex];
+        _toggleFavorite(story);
+      }
+      return true;
+    }
 
     // Preview article
     if (key == LogicalKey.keyP) {
@@ -841,6 +946,14 @@ class _HnAppState extends State<HnApp> {
 
     if (key == LogicalKey.keyO && _selectedStory != null) {
       _openStoryUrl(_selectedStory!);
+      return true;
+    }
+    
+    // Toggle favorite (star/unstar in FreshRSS) - using * key
+    if (key == LogicalKey.asterisk || (key == LogicalKey.digit8 && event.modifiers.shift)) {
+      if (_selectedStory != null && _freshRSSService != null) {
+        _toggleFavorite(_selectedStory!);
+      }
       return true;
     }
 
@@ -1066,6 +1179,14 @@ class _HnAppState extends State<HnApp> {
       _togglePreviewLayout();
       return true;
     }
+    
+    // Toggle favorite (star/unstar in FreshRSS) - using * key
+    if (key == LogicalKey.asterisk || (key == LogicalKey.digit8 && event.modifiers.shift)) {
+      if (_selectedStory != null && _freshRSSService != null) {
+        _toggleFavorite(_selectedStory!);
+      }
+      return true;
+    }
 
     // Tab to switch focus between panels in split mode
     if (key == LogicalKey.tab && _previewLayout == PreviewLayout.split) {
@@ -1232,6 +1353,7 @@ class _HnAppState extends State<HnApp> {
               isLoading: _isLoading,
               scrollController: _storyScrollController,
               pollService: _pollService,
+              favoritesService: _favoritesService,
             );
 
       return Row(
@@ -1287,6 +1409,7 @@ class _HnAppState extends State<HnApp> {
       isLoading: _isLoading,
       scrollController: _storyScrollController,
       pollService: _pollService,
+      favoritesService: _favoritesService,
     );
   }
 
@@ -1324,30 +1447,30 @@ class _HnAppState extends State<HnApp> {
       if (_treeViewEnabled && hasReplies) {
         // In tree view with replies, show expand/collapse hints
         hints = hasUrl
-            ? 'j/k:Nav  →:Exp  ←:Col  e:ExpAll  x:ColAll  ⏎:Drill  h/⌫:Back  t:Tree  s:Sort  p:Prev  o:Open  q:Quit'
-            : 'j/k:Nav  →:Exp  ←:Col  e:ExpAll  x:ColAll  ⏎:Drill  h/⌫:Back  t:Tree  s:Sort  o:Open  c:Comm  q:Quit';
+            ? 'j/k:Nav  →:Exp  ←:Col  e:ExpAll  x:ColAll  ⏎:Drill  h/⌫:Back  t:Tree  s:Sort  p:Prev  o:Open  *:★Fav  q:Quit'
+            : 'j/k:Nav  →:Exp  ←:Col  e:ExpAll  x:ColAll  ⏎:Drill  h/⌫:Back  t:Tree  s:Sort  o:Open  c:Comm  *:★Fav  q:Quit';
       } else if (_treeViewEnabled) {
         // In tree view without replies on selected item
         hints = hasUrl
-            ? 'j/k:Navigate  e:ExpandAll  x:CollapseAll  h/←/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
-            : 'j/k:Navigate  e:ExpandAll  x:CollapseAll  h/←/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
+            ? 'j/k:Navigate  e:ExpandAll  x:CollapseAll  h/←/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  *:★Fav  q:Quit'
+            : 'j/k:Navigate  e:ExpandAll  x:CollapseAll  h/←/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  *:★Fav  q:Quit';
       } else if (hasReplies) {
         hints = hasUrl
-            ? 'j/k:Navigate  l/→:Replies  h/←/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
-            : 'j/k:Navigate  l/→:Replies  h/←/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
+            ? 'j/k:Navigate  l/→:Replies  h/←/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  *:★Fav  q:Quit'
+            : 'j/k:Navigate  l/→:Replies  h/←/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  *:★Fav  q:Quit';
       } else if (canGoBack) {
         hints = hasUrl
-            ? 'j/k:Navigate  h/←/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
-            : 'j/k:Navigate  h/←/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
+            ? 'j/k:Navigate  h/←/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  *:★Fav  q:Quit'
+            : 'j/k:Navigate  h/←/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  *:★Fav  q:Quit';
       } else {
         hints = hasUrl
-            ? 'j/k:Navigate  h/←/⌫:Stories  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  q:Quit'
-            : 'j/k:Navigate  h/←/⌫:Stories  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
+            ? 'j/k:Navigate  h/←/⌫:Stories  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  *:★Fav  q:Quit'
+            : 'j/k:Navigate  h/←/⌫:Stories  t:Tree  s:Sort  o:Open  c:Comment  *:★Fav  q:Quit';
       }
     } else if (_currentView == AppView.search) {
       hints = 'Enter:Submit  Esc:Cancel  j/k:Navigate  o:Open  q:Quit';
     } else {
-      hints = 'j/k:Navigate  l/→:Detail  s:Sort  p:Preview  o:Open  /:Search  r:Refresh  q:Quit';
+      hints = 'j/k:Navigate  l/→:Detail  s:Sort  p:Preview  o:Open  *:★Fav  /:Search  r:Refresh  q:Quit';
     }
 
     return Container(
