@@ -737,8 +737,8 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
     
-    // Toggle favorite (star/unstar in FreshRSS)
-    if (key == LogicalKey.keyF) {
+    // Toggle favorite (star/unstar in FreshRSS) - using * key
+    if (key == LogicalKey.asterisk || (key == LogicalKey.digit8 && event.modifiers.shift)) {
       if (_stories.isNotEmpty && _freshRSSService != null) {
         final story = _stories[_selectedIndex];
         _toggleFavorite(story);
@@ -874,8 +874,8 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
     
-    // Toggle favorite (star/unstar in FreshRSS)
-    if (key == LogicalKey.keyF) {
+    // Toggle favorite (star/unstar in FreshRSS) - using * key
+    if (key == LogicalKey.asterisk || (key == LogicalKey.digit8 && event.modifiers.shift)) {
       if (_selectedStory != null && _freshRSSService != null) {
         _toggleFavorite(_selectedStory!);
       }
@@ -1104,6 +1104,14 @@ class _HnAppState extends State<HnApp> {
       _togglePreviewLayout();
       return true;
     }
+    
+    // Toggle favorite (star/unstar in FreshRSS) - using * key
+    if (key == LogicalKey.asterisk || (key == LogicalKey.digit8 && event.modifiers.shift)) {
+      if (_selectedStory != null && _freshRSSService != null) {
+        _toggleFavorite(_selectedStory!);
+      }
+      return true;
+    }
 
     // Tab to switch focus between panels in split mode
     if (key == LogicalKey.tab && _previewLayout == PreviewLayout.split) {
@@ -1270,6 +1278,7 @@ class _HnAppState extends State<HnApp> {
               isLoading: _isLoading,
               scrollController: _storyScrollController,
               pollService: _pollService,
+              freshRSSService: _freshRSSService,
             );
 
       return Row(
@@ -1325,6 +1334,7 @@ class _HnAppState extends State<HnApp> {
       isLoading: _isLoading,
       scrollController: _storyScrollController,
       pollService: _pollService,
+      freshRSSService: _freshRSSService,
     );
   }
 
@@ -1362,30 +1372,30 @@ class _HnAppState extends State<HnApp> {
       if (_treeViewEnabled && hasReplies) {
         // In tree view with replies, show expand/collapse hints
         hints = hasUrl
-            ? 'j/k:Nav  →:Exp  ←:Col  e:ExpAll  x:ColAll  ⏎:Drill  h/⌫:Back  t:Tree  s:Sort  p:Prev  o:Open  f:★Fav  q:Quit'
-            : 'j/k:Nav  →:Exp  ←:Col  e:ExpAll  x:ColAll  ⏎:Drill  h/⌫:Back  t:Tree  s:Sort  o:Open  c:Comm  f:★Fav  q:Quit';
+            ? 'j/k:Nav  →:Exp  ←:Col  e:ExpAll  x:ColAll  ⏎:Drill  h/⌫:Back  t:Tree  s:Sort  p:Prev  o:Open  *:★Fav  q:Quit'
+            : 'j/k:Nav  →:Exp  ←:Col  e:ExpAll  x:ColAll  ⏎:Drill  h/⌫:Back  t:Tree  s:Sort  o:Open  c:Comm  *:★Fav  q:Quit';
       } else if (_treeViewEnabled) {
         // In tree view without replies on selected item
         hints = hasUrl
-            ? 'j/k:Navigate  e:ExpandAll  x:CollapseAll  h/←/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  f:★Fav  q:Quit'
-            : 'j/k:Navigate  e:ExpandAll  x:CollapseAll  h/←/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  f:★Fav  q:Quit';
+            ? 'j/k:Navigate  e:ExpandAll  x:CollapseAll  h/←/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  *:★Fav  q:Quit'
+            : 'j/k:Navigate  e:ExpandAll  x:CollapseAll  h/←/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  *:★Fav  q:Quit';
       } else if (hasReplies) {
         hints = hasUrl
-            ? 'j/k:Navigate  l/→:Replies  h/←/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  f:★Fav  q:Quit'
-            : 'j/k:Navigate  l/→:Replies  h/←/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  f:★Fav  q:Quit';
+            ? 'j/k:Navigate  l/→:Replies  h/←/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  *:★Fav  q:Quit'
+            : 'j/k:Navigate  l/→:Replies  h/←/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  *:★Fav  q:Quit';
       } else if (canGoBack) {
         hints = hasUrl
-            ? 'j/k:Navigate  h/←/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  f:★Fav  q:Quit'
-            : 'j/k:Navigate  h/←/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  f:★Fav  q:Quit';
+            ? 'j/k:Navigate  h/←/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  *:★Fav  q:Quit'
+            : 'j/k:Navigate  h/←/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  *:★Fav  q:Quit';
       } else {
         hints = hasUrl
-            ? 'j/k:Navigate  h/←/⌫:Stories  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  f:★Fav  q:Quit'
-            : 'j/k:Navigate  h/←/⌫:Stories  t:Tree  s:Sort  o:Open  c:Comment  f:★Fav  q:Quit';
+            ? 'j/k:Navigate  h/←/⌫:Stories  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  *:★Fav  q:Quit'
+            : 'j/k:Navigate  h/←/⌫:Stories  t:Tree  s:Sort  o:Open  c:Comment  *:★Fav  q:Quit';
       }
     } else if (_currentView == AppView.search) {
       hints = 'Enter:Submit  Esc:Cancel  j/k:Navigate  o:Open  q:Quit';
     } else {
-      hints = 'j/k:Navigate  l/→:Detail  s:Sort  p:Preview  o:Open  f:★Fav  /:Search  r:Refresh  q:Quit';
+      hints = 'j/k:Navigate  l/→:Detail  s:Sort  p:Preview  o:Open  *:★Fav  /:Search  r:Refresh  q:Quit';
     }
 
     return Container(
