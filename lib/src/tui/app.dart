@@ -11,7 +11,6 @@ import '../services/poll_service.dart';
 import '../services/simple_nvim_preview.dart';
 import '../services/freshrss_service.dart';
 import '../services/favorites_service.dart';
-import '../services/feed_cache_service.dart';
 import 'article_preview.dart';
 import 'feed_selector.dart';
 import 'search_view.dart';
@@ -79,12 +78,9 @@ class _HnAppState extends State<HnApp> {
 
   // FreshRSS service for best-effort sync
   FreshRSSService? _freshRSSService;
-  
+
   // Local favorites storage (source of truth)
   late final FavoritesService _favoritesService;
-  
-  // Feed cache for story metadata
-  late final FeedCacheService _feedCacheService;
 
   // Comment state for detail view - hierarchical navigation
   List<CommentLevel> _commentStack = [];
@@ -108,7 +104,7 @@ class _HnAppState extends State<HnApp> {
 
   // Polling service for new/updated content
   late final PollService _pollService;
-  
+
   // Simple nvim preview service
   late final SimpleNvimPreview _nvimPreview;
 
@@ -119,35 +115,28 @@ class _HnAppState extends State<HnApp> {
     _pollService.startPolling(() => setState(() {}));
     _nvimPreview = SimpleNvimPreview();
     _favoritesService = FavoritesService();
-    _feedCacheService = FeedCacheService(client: _client);
-    
+
     // Initialize services and load data
     _initializeServices();
   }
-  
+
   /// Initialize FreshRSS and Favorites services
   Future<void> _initializeServices() async {
     // Initialize local favorites DB
     await _favoritesService.init();
-    
-    // Initialize feed cache in background
-    try {
-      await _feedCacheService.initialize();
-    } catch (_) {
-      // Silently ignore cache initialization errors
-    }
-    
+
     // Initialize FreshRSS if credentials are available
-    final freshRSSUrl = Platform.environment['FRESHRSS_URL'] ?? 'http://bugger:8080';
+    final freshRSSUrl =
+        Platform.environment['FRESHRSS_URL'] ?? 'http://bugger:8080';
     final freshRSSUser = Platform.environment['FRESHRSS_USER'] ?? 'jam';
     final freshRSSPass = Platform.environment['FRESHRSS_PASS'] ?? 'mongoose';
-    
+
     _freshRSSService = FreshRSSService(
       baseUrl: freshRSSUrl,
       username: freshRSSUser,
       password: freshRSSPass,
     );
-    
+
     // One-time migration: Import FreshRSS stars to local DB
     try {
       final freshRSSFavorites = await _freshRSSService!.fetchStarredItems();
@@ -165,7 +154,7 @@ class _HnAppState extends State<HnApp> {
     } catch (e) {
       // Silently ignore errors during migration
     }
-    
+
     _loadStories();
   }
 
@@ -195,7 +184,9 @@ class _HnAppState extends State<HnApp> {
       try {
         final pendingIds = _favoritesService.getPendingSyncIds();
         if (pendingIds.isNotEmpty) {
-          final syncedIds = await _freshRSSService!.syncStoriesToFreshRSS(pendingIds);
+          final syncedIds = await _freshRSSService!.syncStoriesToFreshRSS(
+            pendingIds,
+          );
           // Mark successfully synced stories
           for (final storyId in syncedIds) {
             await _favoritesService.markAsSynced(storyId);
@@ -207,7 +198,7 @@ class _HnAppState extends State<HnApp> {
     }
 
     List<int> ids;
-    
+
     if (_currentFeed == FeedType.favorites) {
       // Load favorites from local DB
       try {
@@ -225,7 +216,7 @@ class _HnAppState extends State<HnApp> {
       ids = await _client.fetchStoryIdsForFeed(_currentFeed);
       ids = ids.take(75).toList();
     }
-    
+
     final stories = await _client.fetchStories(ids);
     final sortedStories = _sortStories(stories);
 
@@ -233,7 +224,7 @@ class _HnAppState extends State<HnApp> {
       _stories = sortedStories;
       _isLoading = false;
     });
-    
+
     // Mark stories as seen after loading
     _pollService.markStoriesAsSeen(_stories);
   }
@@ -282,11 +273,11 @@ class _HnAppState extends State<HnApp> {
 
     setState(() {
       _commentStack = [
-        CommentLevel(comments: sortedComments, selectedIndex: 0)
+        CommentLevel(comments: sortedComments, selectedIndex: 0),
       ];
       _isLoadingComments = false;
     });
-    
+
     // Mark comments as seen after loading
     _pollService.markCommentsAsSeen(sortedComments);
   }
@@ -354,14 +345,14 @@ class _HnAppState extends State<HnApp> {
       _extractedArticle = null;
     });
   }
-  
+
   /// Open current story article in nvim (tmux split)
   Future<void> _openArticleInNvim() async {
     if (_selectedStory == null || _selectedStory!.url == null) return;
-    
+
     // Extract article content
     final article = await _articleExtractor.extract(_selectedStory!.url!);
-    
+
     if (!article.success) {
       // If extraction failed, just show error
       await _nvimPreview.openInNvim(
@@ -370,34 +361,34 @@ class _HnAppState extends State<HnApp> {
       );
       return;
     }
-    
+
     final content = StringBuffer();
-    
+
     // Add metadata
     content.writeln('**URL:** ${_selectedStory!.url}');
     content.writeln();
     content.writeln('---');
     content.writeln();
-    
+
     // Add article markdown content
     content.writeln(article.markdown);
-    
+
     await _nvimPreview.openInNvim(_selectedStory!.title, content.toString());
   }
-  
+
   /// Toggle favorite status of a story
   Future<void> _toggleFavorite(Story story) async {
     final isStarred = _favoritesService.isStoryStarred(story.id);
-    
+
     if (isStarred) {
       // Unstar: remove from local DB
       await _favoritesService.unstarStory(story.id);
-      
+
       // Try to unstar in FreshRSS (best-effort)
       if (_freshRSSService != null) {
         _freshRSSService!.unstarStory(story.id);
       }
-      
+
       // If we're in the favorites feed, remove from current list
       if (_currentFeed == FeedType.favorites) {
         setState(() {
@@ -420,7 +411,7 @@ class _HnAppState extends State<HnApp> {
         commentCount: story.commentCount,
         timestamp: story.time,
       );
-      
+
       // Try to star in FreshRSS (best-effort, async in background)
       if (_freshRSSService != null) {
         _freshRSSService!.starStory(story.id).then((success) {
@@ -429,7 +420,7 @@ class _HnAppState extends State<HnApp> {
           }
         });
       }
-      
+
       setState(() {});
     }
   }
@@ -451,25 +442,30 @@ class _HnAppState extends State<HnApp> {
   Comment? get _selectedComment {
     final level = _currentLevel;
     if (level == null || level.comments.isEmpty) return null;
-    
+
     if (_treeViewEnabled) {
       // In tree view, flatten and get by index
       final flatComments = _flattenCommentsForTreeView(level.comments);
-      if (level.selectedIndex >= 0 && level.selectedIndex < flatComments.length) {
+      if (level.selectedIndex >= 0 &&
+          level.selectedIndex < flatComments.length) {
         return flatComments[level.selectedIndex].$1;
       }
       return null;
     }
-    
+
     return level.comments[level.selectedIndex];
   }
 
   /// Flatten comments for tree view (respecting collapsed state)
-  List<(Comment, int)> _flattenCommentsForTreeView(List<Comment> comments, [int depth = 0]) {
+  List<(Comment, int)> _flattenCommentsForTreeView(
+    List<Comment> comments, [
+    int depth = 0,
+  ]) {
     final result = <(Comment, int)>[];
     for (final comment in comments) {
       result.add((comment, depth));
-      if (comment.replies.isNotEmpty && !_collapsedCommentIds.contains(comment.id)) {
+      if (comment.replies.isNotEmpty &&
+          !_collapsedCommentIds.contains(comment.id)) {
         result.addAll(_flattenCommentsForTreeView(comment.replies, depth + 1));
       }
     }
@@ -480,7 +476,7 @@ class _HnAppState extends State<HnApp> {
   void _toggleCollapseComment() {
     final comment = _selectedComment;
     if (comment == null || comment.replies.isEmpty) return;
-    
+
     setState(() {
       if (_collapsedCommentIds.contains(comment.id)) {
         _collapsedCommentIds.remove(comment.id);
@@ -513,7 +509,7 @@ class _HnAppState extends State<HnApp> {
   void _collapseAll() {
     final level = _currentLevel;
     if (level == null) return;
-    
+
     setState(() {
       // Collect all comment IDs that have replies
       final allIds = _collectAllCommentIds(level.comments);
@@ -527,10 +523,11 @@ class _HnAppState extends State<HnApp> {
           }
           return null;
         }
+
         final comment = findComment(level.comments, id);
         return comment != null && comment.replies.isNotEmpty;
       }).toSet();
-      
+
       _collapsedCommentIds = idsWithReplies;
     });
   }
@@ -712,13 +709,13 @@ class _HnAppState extends State<HnApp> {
 
   bool _handleListKeyEvent(KeyboardEvent event, {bool inSplitPreview = false}) {
     final key = event.logicalKey;
-    
+
     // Quit
     if (key == LogicalKey.escape || key == LogicalKey.keyQ) {
       shutdownApp();
       return true;
     }
-    
+
     // Ctrl+P: Open article in nvim
     if (key == LogicalKey.keyP && event.modifiers.ctrl) {
       if (_stories.isNotEmpty) {
@@ -734,7 +731,7 @@ class _HnAppState extends State<HnApp> {
         setState(() => _showStorySortDialog = false);
         return true;
       }
-      
+
       // Arrow navigation in sort dialog
       if (key == LogicalKey.arrowUp || key == LogicalKey.keyK) {
         if (_selectedStorySortOption > 0) {
@@ -742,20 +739,20 @@ class _HnAppState extends State<HnApp> {
         }
         return true;
       }
-      
+
       if (key == LogicalKey.arrowDown || key == LogicalKey.keyJ) {
         if (_selectedStorySortOption < StorySortMode.values.length - 1) {
           setState(() => _selectedStorySortOption++);
         }
         return true;
       }
-      
+
       // Enter to select
       if (key == LogicalKey.enter) {
         _setStorySortMode(StorySortMode.values[_selectedStorySortOption]);
         return true;
       }
-      
+
       // Legacy key bindings for direct selection
       if (key == LogicalKey.keyN) {
         _setStorySortMode(StorySortMode.none);
@@ -823,9 +820,10 @@ class _HnAppState extends State<HnApp> {
       }
       return true;
     }
-    
+
     // Toggle favorite (star/unstar in FreshRSS) - using * key
-    if (key == LogicalKey.asterisk || (key == LogicalKey.digit8 && event.modifiers.shift)) {
+    if (key == LogicalKey.asterisk ||
+        (key == LogicalKey.digit8 && event.modifiers.shift)) {
       if (_stories.isNotEmpty && _freshRSSService != null) {
         final story = _stories[_selectedIndex];
         _toggleFavorite(story);
@@ -908,15 +906,18 @@ class _HnAppState extends State<HnApp> {
     return false;
   }
 
-  bool _handleDetailKeyEvent(KeyboardEvent event, {bool inSplitPreview = false}) {
+  bool _handleDetailKeyEvent(
+    KeyboardEvent event, {
+    bool inSplitPreview = false,
+  }) {
     final key = event.logicalKey;
-    
+
     // Quit
     if (key == LogicalKey.escape || key == LogicalKey.keyQ) {
       shutdownApp();
       return true;
     }
-    
+
     // Ctrl+P: Open article in nvim
     if (key == LogicalKey.keyP && event.modifiers.ctrl) {
       _openArticleInNvim();
@@ -929,21 +930,25 @@ class _HnAppState extends State<HnApp> {
     }
 
     // Back navigation (h, Left arrow, or Backspace)
-    if (key == LogicalKey.keyH || key == LogicalKey.arrowLeft || key == LogicalKey.backspace) {
+    if (key == LogicalKey.keyH ||
+        key == LogicalKey.arrowLeft ||
+        key == LogicalKey.backspace) {
       // In tree view, arrow left collapses the selected comment if it has replies and is expanded
       if (_treeViewEnabled && key == LogicalKey.arrowLeft) {
         final comment = _selectedComment;
-        if (comment != null && comment.replies.isNotEmpty && !_collapsedCommentIds.contains(comment.id)) {
+        if (comment != null &&
+            comment.replies.isNotEmpty &&
+            !_collapsedCommentIds.contains(comment.id)) {
           _toggleCollapseComment();
           return true;
         }
       }
-      
+
       // In split preview, don't exit the preview with arrow-left
       if (inSplitPreview && key == LogicalKey.arrowLeft) {
         return false;
       }
-      
+
       // Try to go back up the comment stack first
       if (!_goBack()) {
         // If at top level, exit detail view
@@ -960,9 +965,10 @@ class _HnAppState extends State<HnApp> {
       _openStoryUrl(_selectedStory!);
       return true;
     }
-    
+
     // Toggle favorite (star/unstar in FreshRSS) - using * key
-    if (key == LogicalKey.asterisk || (key == LogicalKey.digit8 && event.modifiers.shift)) {
+    if (key == LogicalKey.asterisk ||
+        (key == LogicalKey.digit8 && event.modifiers.shift)) {
       if (_selectedStory != null && _freshRSSService != null) {
         _toggleFavorite(_selectedStory!);
       }
@@ -1024,7 +1030,7 @@ class _HnAppState extends State<HnApp> {
         setState(() => _showSortDialog = false);
         return true;
       }
-      
+
       // Arrow navigation in sort dialog
       if (key == LogicalKey.arrowUp || key == LogicalKey.keyK) {
         if (_selectedSortOption > 0) {
@@ -1032,20 +1038,20 @@ class _HnAppState extends State<HnApp> {
         }
         return true;
       }
-      
+
       if (key == LogicalKey.arrowDown || key == LogicalKey.keyJ) {
         if (_selectedSortOption < CommentSortMode.values.length - 1) {
           setState(() => _selectedSortOption++);
         }
         return true;
       }
-      
+
       // Enter to select
       if (key == LogicalKey.enter) {
         _setSortMode(CommentSortMode.values[_selectedSortOption]);
         return true;
       }
-      
+
       // Legacy key bindings for direct selection
       if (key == LogicalKey.keyN) {
         _setSortMode(CommentSortMode.none);
@@ -1055,7 +1061,8 @@ class _HnAppState extends State<HnApp> {
         _setSortMode(CommentSortMode.replies);
         return true;
       }
-      if (key == LogicalKey.keyZ) { // Changed from T to avoid clash
+      if (key == LogicalKey.keyZ) {
+        // Changed from T to avoid clash
         _setSortMode(CommentSortMode.treeSize);
         return true;
       }
@@ -1174,7 +1181,7 @@ class _HnAppState extends State<HnApp> {
 
   bool _handlePreviewKeyEvent(KeyboardEvent event) {
     final key = event.logicalKey;
-    
+
     // Ctrl+P: Open article in nvim
     if (key == LogicalKey.keyP && event.modifiers.ctrl) {
       _openArticleInNvim();
@@ -1191,9 +1198,10 @@ class _HnAppState extends State<HnApp> {
       _togglePreviewLayout();
       return true;
     }
-    
+
     // Toggle favorite (star/unstar in FreshRSS) - using * key
-    if (key == LogicalKey.asterisk || (key == LogicalKey.digit8 && event.modifiers.shift)) {
+    if (key == LogicalKey.asterisk ||
+        (key == LogicalKey.digit8 && event.modifiers.shift)) {
       if (_selectedStory != null && _freshRSSService != null) {
         _toggleFavorite(_selectedStory!);
       }
@@ -1230,7 +1238,9 @@ class _HnAppState extends State<HnApp> {
         if (key == LogicalKey.arrowUp || key == LogicalKey.keyK) {
           final currentScroll = _previewScrollController.offset;
           if (currentScroll > 0) {
-            _previewScrollController.jumpTo((currentScroll - 3).clamp(0, double.infinity));
+            _previewScrollController.jumpTo(
+              (currentScroll - 3).clamp(0, double.infinity),
+            );
           }
           return true;
         }
@@ -1253,7 +1263,9 @@ class _HnAppState extends State<HnApp> {
       if (key == LogicalKey.arrowUp || key == LogicalKey.keyK) {
         final currentScroll = _previewScrollController.offset;
         if (currentScroll > 0) {
-          _previewScrollController.jumpTo((currentScroll - 3).clamp(0, double.infinity));
+          _previewScrollController.jumpTo(
+            (currentScroll - 3).clamp(0, double.infinity),
+          );
         }
         return true;
       }
@@ -1340,7 +1352,9 @@ class _HnAppState extends State<HnApp> {
           article: _extractedArticle,
           isLoading: _isLoadingArticle,
           scrollController: _previewScrollController,
-          showHeader: _previousView != AppView.detail, // Hide header if from detail view
+          showHeader:
+              _previousView !=
+              AppView.detail, // Hide header if from detail view
         );
       }
 
@@ -1366,18 +1380,12 @@ class _HnAppState extends State<HnApp> {
               scrollController: _storyScrollController,
               pollService: _pollService,
               favoritesService: _favoritesService,
-              feedCacheService: _feedCacheService,
             );
 
       return Row(
         children: [
           Expanded(child: leftView),
-          Container(
-            width: 1,
-            decoration: BoxDecoration(
-              color: Colors.grey,
-            ),
-          ),
+          Container(width: 1, decoration: BoxDecoration(color: Colors.grey)),
           Expanded(
             child: ArticlePreview(
               article: _extractedArticle,
@@ -1423,7 +1431,6 @@ class _HnAppState extends State<HnApp> {
       scrollController: _storyScrollController,
       pollService: _pollService,
       favoritesService: _favoritesService,
-      feedCacheService: _feedCacheService,
     );
   }
 
@@ -1433,18 +1440,24 @@ class _HnAppState extends State<HnApp> {
       if (_previewLayout == PreviewLayout.split) {
         if (_previewPanelFocused) {
           // Preview panel focused
-          hints = 'Tab:Comments  j/k:Scroll  F:Fullscreen  h/←/Esc:Back  o:Open  q:Quit';
+          hints =
+              'Tab:Comments  j/k:Scroll  F:Fullscreen  h/←/Esc:Back  o:Open  q:Quit';
         } else {
           // Comments panel focused
           if (_previousView == AppView.detail && _treeViewEnabled) {
-            final hasReplies = _selectedComment != null && _selectedComment!.replies.isNotEmpty;
+            final hasReplies =
+                _selectedComment != null &&
+                _selectedComment!.replies.isNotEmpty;
             if (hasReplies) {
-              hints = 'Tab:Preview  →:Exp  ←:Col  e:ExpAll  x:ColAll  ⏎:Drill  t:Tree  s:Sort  o:Open  q:Quit';
+              hints =
+                  'Tab:Preview  →:Exp  ←:Col  e:ExpAll  x:ColAll  ⏎:Drill  t:Tree  s:Sort  o:Open  q:Quit';
             } else {
-              hints = 'Tab:Preview  e:ExpAll  x:ColAll  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
+              hints =
+                  'Tab:Preview  e:ExpAll  x:ColAll  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
             }
           } else if (_previousView == AppView.detail) {
-            hints = 'Tab:Preview  j/k:Nav  l/→:Replies  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
+            hints =
+                'Tab:Preview  j/k:Nav  l/→:Replies  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
           } else {
             hints = 'Tab:Preview  j/k:Nav  l/→:Detail  o:Open  q:Quit';
           }
@@ -1484,7 +1497,8 @@ class _HnAppState extends State<HnApp> {
     } else if (_currentView == AppView.search) {
       hints = 'Enter:Submit  Esc:Cancel  j/k:Navigate  o:Open  q:Quit';
     } else {
-      hints = 'j/k:Navigate  l/→:Detail  s:Sort  p:Preview  o:Open  *:★Fav  /:Search  r:Refresh  q:Quit';
+      hints =
+          'j/k:Navigate  l/→:Detail  s:Sort  p:Preview  o:Open  *:★Fav  /:Search  r:Refresh  q:Quit';
     }
 
     return Container(
@@ -1542,10 +1556,7 @@ class _HnAppState extends State<HnApp> {
             SizedBox(height: 1),
             Text(
               'j/k/↑/↓:Navigate  Enter:Select  ESC:Cancel',
-              style: TextStyle(
-                color: Colors.grey,
-                fontWeight: FontWeight.dim,
-              ),
+              style: TextStyle(color: Colors.grey, fontWeight: FontWeight.dim),
             ),
           ],
         ),
@@ -1560,10 +1571,12 @@ class _HnAppState extends State<HnApp> {
   ) {
     final isCurrentSort = mode == _commentSortMode;
     final isHighlighted = mode.index == _selectedSortOption;
-    
+
     return Container(
       padding: EdgeInsets.symmetric(vertical: 0),
-      decoration: isHighlighted ? BoxDecoration(color: Colors.brightBlack) : null,
+      decoration: isHighlighted
+          ? BoxDecoration(color: Colors.brightBlack)
+          : null,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1581,22 +1594,20 @@ class _HnAppState extends State<HnApp> {
               fontWeight: FontWeight.bold,
             ),
           ),
-          Text(
-            '] ',
-            style: TextStyle(color: Colors.grey),
-          ),
+          Text('] ', style: TextStyle(color: Colors.grey)),
           Text(
             getLabel(mode),
             style: TextStyle(
-              color: isCurrentSort ? Colors.brightGreen : (isHighlighted ? Colors.white : Color.defaultColor),
-              fontWeight: isCurrentSort ? FontWeight.bold : (isHighlighted ? FontWeight.bold : FontWeight.normal),
+              color: isCurrentSort
+                  ? Colors.brightGreen
+                  : (isHighlighted ? Colors.white : Color.defaultColor),
+              fontWeight: isCurrentSort
+                  ? FontWeight.bold
+                  : (isHighlighted ? FontWeight.bold : FontWeight.normal),
             ),
           ),
           if (isCurrentSort)
-            Text(
-              ' ✓',
-              style: TextStyle(color: Colors.brightGreen),
-            ),
+            Text(' ✓', style: TextStyle(color: Colors.brightGreen)),
         ],
       ),
     );
@@ -1645,10 +1656,7 @@ class _HnAppState extends State<HnApp> {
             SizedBox(height: 1),
             Text(
               'j/k/↑/↓:Navigate  Enter:Select  ESC:Cancel',
-              style: TextStyle(
-                color: Colors.grey,
-                fontWeight: FontWeight.dim,
-              ),
+              style: TextStyle(color: Colors.grey, fontWeight: FontWeight.dim),
             ),
           ],
         ),
@@ -1663,10 +1671,12 @@ class _HnAppState extends State<HnApp> {
   ) {
     final isCurrentSort = mode == _storySortMode;
     final isHighlighted = mode.index == _selectedStorySortOption;
-    
+
     return Container(
       padding: EdgeInsets.symmetric(vertical: 0),
-      decoration: isHighlighted ? BoxDecoration(color: Colors.brightBlack) : null,
+      decoration: isHighlighted
+          ? BoxDecoration(color: Colors.brightBlack)
+          : null,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1684,22 +1694,20 @@ class _HnAppState extends State<HnApp> {
               fontWeight: FontWeight.bold,
             ),
           ),
-          Text(
-            '] ',
-            style: TextStyle(color: Colors.grey),
-          ),
+          Text('] ', style: TextStyle(color: Colors.grey)),
           Text(
             getLabel(mode),
             style: TextStyle(
-              color: isCurrentSort ? Colors.brightGreen : (isHighlighted ? Colors.white : Color.defaultColor),
-              fontWeight: isCurrentSort ? FontWeight.bold : (isHighlighted ? FontWeight.bold : FontWeight.normal),
+              color: isCurrentSort
+                  ? Colors.brightGreen
+                  : (isHighlighted ? Colors.white : Color.defaultColor),
+              fontWeight: isCurrentSort
+                  ? FontWeight.bold
+                  : (isHighlighted ? FontWeight.bold : FontWeight.normal),
             ),
           ),
           if (isCurrentSort)
-            Text(
-              ' ✓',
-              style: TextStyle(color: Colors.brightGreen),
-            ),
+            Text(' ✓', style: TextStyle(color: Colors.brightGreen)),
         ],
       ),
     );
