@@ -123,6 +123,12 @@ class _HnAppState extends State<HnApp> {
       password: freshRSSPass,
     );
     
+    // Pre-load favorites cache in background
+    _freshRSSService!.fetchStarredItems().catchError((_) {
+      // Silently ignore errors during initial cache load
+      return <HNFavorite>[];
+    });
+    
     _loadStories();
   }
 
@@ -145,6 +151,15 @@ class _HnAppState extends State<HnApp> {
     });
     // Reset scroll position for new feed
     _storyScrollController.jumpTo(0);
+
+    // Refresh favorites cache from FreshRSS on every feed load
+    if (_freshRSSService != null) {
+      try {
+        await _freshRSSService!.fetchStarredItems();
+      } catch (e) {
+        // Silently fail - favorites cache refresh is not critical
+      }
+    }
 
     List<int> ids;
     
@@ -340,10 +355,21 @@ class _HnAppState extends State<HnApp> {
     }
     
     if (success) {
-      // Update UI to show change
+      // Force UI update to show star icon change immediately
       setState(() {
-        // Force refresh will happen when user visits favorites feed
+        // The cache was already updated in starStory/unstarStory
+        // This setState triggers rebuild to show visual change
       });
+      
+      // If we're in the favorites feed and we unstarred, remove from current list
+      if (_currentFeed == FeedType.favorites && isStarred) {
+        setState(() {
+          _stories = _stories.where((s) => s.id != story.id).toList();
+          if (_selectedIndex >= _stories.length && _stories.isNotEmpty) {
+            _selectedIndex = _stories.length - 1;
+          }
+        });
+      }
     }
   }
 
