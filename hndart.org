@@ -3,266 +3,266 @@
 #+DATE: 2026-01-13
 * Branch Organization
 ** Development Workflow
-- *Daily Work*: =dev/all-features= (integration branch with all features)
-- *PR Submission*: Individual feature branches in priority order
-- *After PR Merge*: Rebase dependent branches on new main
+   - *Daily Work*: =dev/all-features= (integration branch with all features)
+   - *PR Submission*: Individual feature branches in priority order
+   - *After PR Merge*: Rebase dependent branches on new main
 ** Branch Dependency Tree
-#+BEGIN_SRC
-main
- ├─ feature/ui-improvements          [Layer 1: Foundation]
- │   └─ feature/story-text
- │       └─ feature/tree-view-nav
- │           └─ feature/comment-sorting   [Layer 2: Dependent]
- │               └─ feature/story-sorting
- │                   └─ feature/article-preview   [Layer 3: Independent]
- │                       └─ feature/polling-service
- │                           ├─ feature/nvim-preview      [Layer 4: Advanced]
- │                           └─ feature/freshrss-favorites
- └─ dev/all-features (merges all)
-#+END_SRC
+   #+BEGIN_SRC
+   main
+    ├─ feature/ui-improvements          [Layer 1: Foundation]
+    │   └─ feature/story-text
+    │       └─ feature/tree-view-nav
+    │           └─ feature/comment-sorting   [Layer 2: Dependent]
+    │               └─ feature/story-sorting
+    │                   └─ feature/article-preview   [Layer 3: Independent]
+    │                       └─ feature/polling-service
+    │                           ├─ feature/nvim-preview      [Layer 4: Advanced]
+    │                           └─ feature/freshrss-favorites
+    └─ dev/all-features (merges all)
+   #+END_SRC
 * Feature Status & PR Plan
 ** DONE [PR #1] UI Improvements (feature/ui-improvements)
-CLOSED: [2026-01-13 Mon]
-:PROPERTIES:
-:COMMITS: 2
-:FILES: lib/src/tui/story_detail.dart
-:BASE: main
-:END:
+   CLOSED: [2026-01-13 Mon]
+   :PROPERTIES:
+   :COMMITS: 2
+   :FILES: lib/src/tui/story_detail.dart
+   :BASE: main
+   :END:
 *** Changes
-- Compact post header (reduced vertical spacing)
-- Remove comment truncation (show full text)
+    - Compact post header (reduced vertical spacing)
+    - Remove comment truncation (show full text)
 *** PR Strategy
-- Small, non-controversial changes
-- Easy win for first PR
-- Foundation for story-text feature
+    - Small, non-controversial changes
+    - Easy win for first PR
+    - Foundation for story-text feature
 ** DONE [PR #2] Story Text Display (feature/story-text)
-CLOSED: [2026-01-13 Mon]
-:PROPERTIES:
-:COMMITS: 1
-:FILES: lib/src/models/story.dart, lib/src/api/hn_client.dart, lib/src/tui/story_detail.dart
-:BASE: feature/ui-improvements
-:END:
+   CLOSED: [2026-01-13 Mon]
+   :PROPERTIES:
+   :COMMITS: 1
+   :FILES: lib/src/models/story.dart, lib/src/api/hn_client.dart, lib/src/tui/story_detail.dart
+   :BASE: feature/ui-improvements
+   :END:
 *** Changes
-- Display story body text for Ask HN/Show HN/Tell HN posts
-- HTML entity decoding
-- Shown at top of comments section with 📝 icon
+    - Display story body text for Ask HN/Show HN/Tell HN posts
+    - HTML entity decoding
+    - Shown at top of comments section with 📝 icon
 *** PR Strategy
-- Bug fix / missing feature
-- High value for Ask HN users
-- Depends on UI improvements
+    - Bug fix / missing feature
+    - High value for Ask HN users
+    - Depends on UI improvements
 ** DONE [PR #3] Tree View Navigation (feature/tree-view-nav)
-CLOSED: [2026-01-13 Mon]
-:PROPERTIES:
-:COMMITS: 4
-:FILES: lib/src/tui/app.dart, lib/src/tui/story_detail.dart
-:BASE: feature/story-text
-:END:
+   CLOSED: [2026-01-13 Mon]
+   :PROPERTIES:
+   :COMMITS: 4
+   :FILES: lib/src/tui/app.dart, lib/src/tui/story_detail.dart
+   :BASE: feature/story-text
+   :END:
 *** Changes
-- Split-screen preview layout
-- Better relative timestamps
-- Tree view with visual indentation
-- Backspace for back navigation
-- Arrow keys for expand/collapse
-- Expand/collapse all shortcuts
+    - Split-screen preview layout
+    - Better relative timestamps
+    - Tree view with visual indentation
+    - Backspace for back navigation
+    - Arrow keys for expand/collapse
+    - Expand/collapse all shortcuts
 *** PR Strategy
-- Core UX improvement
-- Foundation for sorting features
-- Provides tree structure metrics
+    - Core UX improvement
+    - Foundation for sorting features
+    - Provides tree structure metrics
 ** DONE [PR #4] Comment Sorting (feature/comment-sorting)
-CLOSED: [2026-01-13 Mon]
-:PROPERTIES:
-:COMMITS: 3
-:FILES: lib/src/models/comment.dart, lib/src/tui/app.dart, lib/src/tui/story_detail.dart
-:BASE: feature/tree-view-nav
-:END:
+   CLOSED: [2026-01-13 Mon]
+   :PROPERTIES:
+   :COMMITS: 3
+   :FILES: lib/src/models/comment.dart, lib/src/tui/app.dart, lib/src/tui/story_detail.dart
+   :BASE: feature/tree-view-nav
+   :END:
 *** Changes
-- Sort by replies count
-- Sort by tree size (total descendants)
-- Sort by date (newest first)
-- Sort by last activity in thread
-- Dialog-based sort selection ('s' key)
-- Arrow navigation in dialog
+    - Sort by replies count
+    - Sort by tree size (total descendants)
+    - Sort by date (newest first)
+    - Sort by last activity in thread
+    - Dialog-based sort selection ('s' key)
+    - Arrow navigation in dialog
 *** PR Strategy
-- Depends on tree view structure
-- Power user feature
-- Demonstrates tree metrics
+    - Depends on tree view structure
+    - Power user feature
+    - Demonstrates tree metrics
 ** DONE [PR #5] Story Sorting (feature/story-sorting)
-CLOSED: [2026-01-13 Mon]
-:PROPERTIES:
-:COMMITS: 2
-:FILES: lib/src/tui/app.dart
-:BASE: feature/comment-sorting
-:END:
+   CLOSED: [2026-01-13 Mon]
+   :PROPERTIES:
+   :COMMITS: 2
+   :FILES: lib/src/tui/app.dart
+   :BASE: feature/comment-sorting
+   :END:
 *** Changes
-- Sort stories by score/points
-- Sort by comment count
-- Sort by date
-- Dialog-based selection (similar to comments)
+    - Sort stories by score/points
+    - Sort by comment count
+    - Sort by date
+    - Dialog-based selection (similar to comments)
 *** PR Strategy
-- Similar pattern to comment sorting
-- Simple QoL feature
-- Works with any feed
+    - Similar pattern to comment sorting
+    - Simple QoL feature
+    - Works with any feed
 ** DONE [PR #6] Article Preview (feature/article-preview)
-CLOSED: [2026-01-13 Mon]
-:PROPERTIES:
-:COMMITS: 7
-:FILES: lib/src/services/article_extractor.dart, lib/src/tui/app.dart, lib/src/tui/article_preview.dart, lib/src/tui/markdown_renderer.dart
-:EXTERNAL_DEP: rdrview (optional)
-:BASE: feature/story-sorting
-:END:
+   CLOSED: [2026-01-13 Mon]
+   :PROPERTIES:
+   :COMMITS: 7
+   :FILES: lib/src/services/article_extractor.dart, lib/src/tui/app.dart, lib/src/tui/article_preview.dart, lib/src/tui/markdown_renderer.dart
+   :EXTERNAL_DEP: rdrview (optional)
+   :BASE: feature/story-sorting
+   :END:
 *** Changes
-- In-app article preview ('p' key)
-- rdrview integration for article extraction
-- Custom markdown renderer with syntax highlighting
-- Split-screen view (preview + comments)
-- Focus toggle between panels
-- Full-screen preview mode
+    - In-app article preview ('p' key)
+    - rdrview integration for article extraction
+    - Custom markdown renderer with syntax highlighting
+    - Split-screen view (preview + comments)
+    - Focus toggle between panels
+    - Full-screen preview mode
 *** PR Strategy
-- Self-contained feature
-- Optional external dependency (rdrview)
-- Significant UX improvement
-- Can be reviewed independently
+    - Self-contained feature
+    - Optional external dependency (rdrview)
+    - Significant UX improvement
+    - Can be reviewed independently
 ** DONE [PR #7] Polling Service (feature/polling-service)
-CLOSED: [2026-01-13 Mon]
-:PROPERTIES:
-:COMMITS: 1
-:FILES: lib/src/services/poll_service.dart, lib/src/tui/app.dart, lib/src/tui/story_list.dart, lib/src/tui/story_detail.dart
-:BASE: feature/article-preview
-:END:
+   CLOSED: [2026-01-13 Mon]
+   :PROPERTIES:
+   :COMMITS: 1
+   :FILES: lib/src/services/poll_service.dart, lib/src/tui/app.dart, lib/src/tui/story_list.dart, lib/src/tui/story_detail.dart
+   :BASE: feature/article-preview
+   :END:
 *** Changes
-- Background polling every 5 minutes
-- Detect new stories (• indicator)
-- Detect updated stories (↻ indicator)
-- Detect new comments (dim blue background)
-- Manual refresh ('r' key)
-- Mark items as seen when viewed
+    - Background polling every 5 minutes
+    - Detect new stories (• indicator)
+    - Detect updated stories (↻ indicator)
+    - Detect new comments (dim blue background)
+    - Manual refresh ('r' key)
+    - Mark items as seen when viewed
 *** PR Strategy
-- Required by favorites feature
-- Standalone functionality
-- Non-intrusive background service
+    - Required by favorites feature
+    - Standalone functionality
+    - Non-intrusive background service
 ** DONE [PR #8] Nvim Preview (feature/nvim-preview)
-CLOSED: [2026-01-13 Mon]
-:PROPERTIES:
-:COMMITS: 1
-:FILES: lib/src/services/simple_nvim_preview.dart, lib/src/services/freshrss_service.dart, lib/src/tui/app.dart, lib/src/api/hn_client.dart
-:EXTERNAL_DEP: tmux, nvim
-:BASE: feature/polling-service
-:END:
+   CLOSED: [2026-01-13 Mon]
+   :PROPERTIES:
+   :COMMITS: 1
+   :FILES: lib/src/services/simple_nvim_preview.dart, lib/src/services/freshrss_service.dart, lib/src/tui/app.dart, lib/src/api/hn_client.dart
+   :EXTERNAL_DEP: tmux, nvim
+   :BASE: feature/polling-service
+   :END:
 *** Changes
-- Ctrl+P to open article in nvim (tmux vertical split)
-- Reuses existing nvim pane if present
-- Markdown formatted content
-- Non-blocking async operations
+    - Ctrl+P to open article in nvim (tmux vertical split)
+    - Reuses existing nvim pane if present
+    - Markdown formatted content
+    - Non-blocking async operations
 *** PR Strategy
-- Niche feature (requires tmux + nvim)
-- Low risk (doesn't affect core)
-- Appeals to terminal power users
-- NOTE: Mixed commit with FreshRSS - needs cleanup before PR
+    - Niche feature (requires tmux + nvim)
+    - Low risk (doesn't affect core)
+    - Appeals to terminal power users
+    - NOTE: Mixed commit with FreshRSS - needs cleanup before PR
 ** DONE [PR #9] FreshRSS Favorites (feature/freshrss-favorites)
-CLOSED: [2026-01-13 Mon]
-:PROPERTIES:
-:COMMITS: 7
-:FILES: lib/src/services/freshrss_service.dart, lib/src/services/favorites_service.dart, lib/src/tui/app.dart, lib/src/tui/story_list.dart
-:EXTERNAL_DEP: FreshRSS server, SQLite
-:BASE: feature/polling-service
-:END:
+   CLOSED: [2026-01-13 Mon]
+   :PROPERTIES:
+   :COMMITS: 7
+   :FILES: lib/src/services/freshrss_service.dart, lib/src/services/favorites_service.dart, lib/src/tui/app.dart, lib/src/tui/story_list.dart
+   :EXTERNAL_DEP: FreshRSS server, SQLite
+   :BASE: feature/polling-service
+   :END:
 *** Changes
-- Local SQLite favorites storage (~/.hndart/favorites.db)
-- FreshRSS Google Reader API integration
-- Best-effort sync to FreshRSS
-- One-time migration of existing FreshRSS stars
-- Retry sync on feed refresh
-- Star/unstar with '*' key (Shift+8)
-- Visual indicators (★ star icon)
-- Favorites feed (tab 6)
+    - Local SQLite favorites storage (~/.hndart/favorites.db)
+    - FreshRSS Google Reader API integration
+    - Best-effort sync to FreshRSS
+    - One-time migration of existing FreshRSS stars
+    - Retry sync on feed refresh
+    - Star/unstar with '*' key (Shift+8)
+    - Visual indicators (★ star icon)
+    - Favorites feed (tab 6)
 *** Technical Details
-- Searches FreshRSS reading-list (up to 3000 items)
-- Handles old articles not in FreshRSS feed
-- Item ID caching for performance
-- Async sync in background
+    - Searches FreshRSS reading-list (up to 3000 items)
+    - Handles old articles not in FreshRSS feed
+    - Item ID caching for performance
+    - Async sync in background
 *** PR Strategy
-- Most complex feature
-- External dependency (FreshRSS server)
-- Depends on polling service
-- Submit last after others are accepted
-- May need to be split into multiple PRs:
-  1. Local favorites only
-  2. FreshRSS sync
+    - Most complex feature
+    - External dependency (FreshRSS server)
+    - Depends on polling service
+    - Submit last after others are accepted
+    - May need to be split into multiple PRs:
+      1. Local favorites only
+      2. FreshRSS sync
 * TODO Future Improvements
 ** TODO [Enhancement] Keyboard Shortcuts Help Screen
-:PROPERTIES:
-:CATEGORY: UX
-:PRIORITY: High
-:END:
+   :PROPERTIES:
+   :CATEGORY: UX
+   :PRIORITY: High
+   :END:
 *** Implementation Ideas
-- Press '?' to show help overlay
-- List all keyboard shortcuts grouped by context:
-  - List View: j/k, Enter, Tab, etc.
-  - Detail View: j/k, u, s, p, etc.
-  - Preview Mode: Tab, q, etc.
-- Display current keybindings dynamically
-- Dismiss with any key or Escape
+    - Press '?' to show help overlay
+    - List all keyboard shortcuts grouped by context:
+      - List View: j/k, Enter, Tab, etc.
+      - Detail View: j/k, u, s, p, etc.
+      - Preview Mode: Tab, q, etc.
+    - Display current keybindings dynamically
+    - Dismiss with any key or Escape
 *** Benefits
-- Discoverability of features
-- Reduces learning curve
-- No need to check documentation
+    - Discoverability of features
+    - Reduces learning curve
+    - No need to check documentation
 ** TODO [Enhancement] Local Filter for Current Feed
-:PROPERTIES:
-:CATEGORY: Features
-:PRIORITY: Medium
-:END:
+   :PROPERTIES:
+   :CATEGORY: Features
+   :PRIORITY: Medium
+   :END:
 *** Current Status
-- Algolia search exists ('/' key)
-- Works globally across all HN
+    - Algolia search exists ('/' key)
+    - Works globally across all HN
 *** Proposed Improvements
-- Local filter within current feed (Ctrl+F)
-- Filter by:
-  - Title text
-  - Author
-  - Domain
-  - Points threshold
-  - Comment count threshold
-- Highlight matches
-- Show filter count
-- Clear filter (Escape)
+    - Local filter within current feed (Ctrl+F)
+    - Filter by:
+      - Title text
+      - Author
+      - Domain
+      - Points threshold
+      - Comment count threshold
+    - Highlight matches
+    - Show filter count
+    - Clear filter (Escape)
 *** Benefits
-- Quick navigation in long feeds
-- Find specific stories without global search
-- Complementary to Algolia search
+    - Quick navigation in long feeds
+    - Find specific stories without global search
+    - Complementary to Algolia search
 * Configuration
 ** Environment Variables
-#+BEGIN_SRC bash
-# FreshRSS Configuration
-FRESHRSS_URL=http://bugger:8080      # Default
-FRESHRSS_USER=jam                     # Default
-FRESHRSS_PASS=mongoose                # Default
+   #+BEGIN_SRC bash
+   # FreshRSS Configuration
+   FRESHRSS_URL=http://bugger:8080      # Default
+   FRESHRSS_USER=jam                     # Default
+   FRESHRSS_PASS=mongoose                # Default
 
-# Future: Custom config
-HNDART_CONFIG=~/.hndart/config.toml   # Not yet implemented
-#+END_SRC
+   # Future: Custom config
+   HNDART_CONFIG=~/.hndart/config.toml   # Not yet implemented
+   #+END_SRC
 ** Data Directories
-- =~/.hndart/favorites.db= - Local favorites SQLite database
-- =~/.hndart/poll_state.json= - Polling service state (future)
-- =~/.hndart/config.toml= - User configuration (future)
+   - =~/.hndart/favorites.db= - Local favorites SQLite database
+   - =~/.hndart/poll_state.json= - Polling service state (future)
+   - =~/.hndart/config.toml= - User configuration (future)
 * Development Notes
 ** Testing Checklist (before submitting PR)
-- [ ] dart analyze lib/ (no issues)
-- [ ] dart test (all tests pass)
-- [ ] Manual testing in terminal
-- [ ] Check for merge conflicts with main
-- [ ] Update documentation if needed
-- [ ] Rebase on latest main
-- [ ] Clean commit history
+   - [ ] dart analyze lib/ (no issues)
+   - [ ] dart test (all tests pass)
+   - [ ] Manual testing in terminal
+   - [ ] Check for merge conflicts with main
+   - [ ] Update documentation if needed
+   - [ ] Rebase on latest main
+   - [ ] Clean commit history
 ** Code Style
-- Follow existing patterns in codebase
-- Minimal comments (code should be self-documenting)
-- Use descriptive variable names
-- Keep methods focused and small
+   - Follow existing patterns in codebase
+   - Minimal comments (code should be self-documenting)
+   - Use descriptive variable names
+   - Keep methods focused and small
 ** External Dependencies
-| Dependency | Required | Feature |
-|------------|----------|---------|
-| rdrview    | Optional | Article preview |
-| tmux       | Optional | Nvim preview |
-| nvim       | Optional | Nvim preview |
-| FreshRSS   | Optional | Favorites sync |
-| SQLite     | Yes      | Local favorites |
+   | Dependency | Required | Feature |
+   |------------|----------|---------|
+   | rdrview    | Optional | Article preview |
+   | tmux       | Optional | Nvim preview |
+   | nvim       | Optional | Nvim preview |
+   | FreshRSS   | Optional | Favorites sync |
+   | SQLite     | Yes      | Local favorites |
