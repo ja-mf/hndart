@@ -11,6 +11,7 @@ import '../services/poll_service.dart';
 import '../services/simple_nvim_preview.dart';
 import '../services/freshrss_service.dart';
 import '../services/favorites_service.dart';
+import '../services/feed_cache_service.dart';
 import 'article_preview.dart';
 import 'feed_selector.dart';
 import 'search_view.dart';
@@ -81,6 +82,9 @@ class _HnAppState extends State<HnApp> {
   
   // Local favorites storage (source of truth)
   late final FavoritesService _favoritesService;
+  
+  // Feed cache for story metadata
+  late final FeedCacheService _feedCacheService;
 
   // Comment state for detail view - hierarchical navigation
   List<CommentLevel> _commentStack = [];
@@ -115,6 +119,7 @@ class _HnAppState extends State<HnApp> {
     _pollService.startPolling(() => setState(() {}));
     _nvimPreview = SimpleNvimPreview();
     _favoritesService = FavoritesService();
+    _feedCacheService = FeedCacheService(client: _client);
     
     // Initialize services and load data
     _initializeServices();
@@ -124,6 +129,13 @@ class _HnAppState extends State<HnApp> {
   Future<void> _initializeServices() async {
     // Initialize local favorites DB
     await _favoritesService.init();
+    
+    // Initialize feed cache in background
+    try {
+      await _feedCacheService.initialize();
+    } catch (_) {
+      // Silently ignore cache initialization errors
+    }
     
     // Initialize FreshRSS if credentials are available
     final freshRSSUrl = Platform.environment['FRESHRSS_URL'] ?? 'http://bugger:8080';
@@ -1354,6 +1366,7 @@ class _HnAppState extends State<HnApp> {
               scrollController: _storyScrollController,
               pollService: _pollService,
               favoritesService: _favoritesService,
+              feedCacheService: _feedCacheService,
             );
 
       return Row(
@@ -1410,6 +1423,7 @@ class _HnAppState extends State<HnApp> {
       scrollController: _storyScrollController,
       pollService: _pollService,
       favoritesService: _favoritesService,
+      feedCacheService: _feedCacheService,
     );
   }
 
