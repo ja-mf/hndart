@@ -115,6 +115,9 @@ class _HnAppState extends State<HnApp> {
   // Polling service for new/updated content
   late final PollService _pollService;
 
+  // Help dialog state
+  bool _showHelpDialog = false;
+
   // Simple nvim preview service
   late final SimpleNvimPreview _nvimPreview;
 
@@ -792,6 +795,18 @@ class _HnAppState extends State<HnApp> {
 
   bool _handleKeyEvent(KeyboardEvent event) {
     final key = event.logicalKey;
+
+    // Help dialog (available globally)
+    if (key == LogicalKey.slash && event.modifiers.shift) {
+      setState(() => _showHelpDialog = !_showHelpDialog);
+      return true;
+    }
+
+    // Close help dialog with Escape
+    if (_showHelpDialog && key == LogicalKey.escape) {
+      setState(() => _showHelpDialog = false);
+      return true;
+    }
 
     // Dispatch to view-specific handlers first (search uses Escape to cancel)
     if (_currentView == AppView.list) {
@@ -1473,18 +1488,11 @@ class _HnAppState extends State<HnApp> {
       child: Container(
         // Use key to force rebuild when view changes
         key: ValueKey('container-${_currentView.name}'),
-        decoration: BoxDecoration(
-          border: BoxBorder.all(
-            style: BoxBorderStyle.rounded,
-            color: Colors.yellow,
-          ),
-        ),
         child: Stack(
           children: [
             Column(
               key: ValueKey('column-${_currentView.name}'),
               children: [
-                _buildHeader(),
                 feedRow,
                 Expanded(
                   key: ValueKey('expanded-${_currentView.name}'),
@@ -1495,18 +1503,9 @@ class _HnAppState extends State<HnApp> {
             ),
             if (_showSortDialog) _buildSortDialog(),
             if (_showStorySortDialog) _buildStorySortDialog(),
+            if (_showHelpDialog) _buildHelpDialog(),
           ],
         ),
-      ),
-    );
-  }
-
-  Component _buildHeader() {
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 2),
-      child: Text(
-        'Hacker News Explorer',
-        style: TextStyle(color: Colors.yellow, fontWeight: FontWeight.bold),
       ),
     );
   }
@@ -1602,79 +1601,7 @@ class _HnAppState extends State<HnApp> {
   }
 
   Component _buildStatusBar() {
-    String hints;
-    if (_currentView == AppView.preview) {
-      if (_previewLayout == PreviewLayout.split) {
-        if (_previewPanelFocused) {
-          // Preview panel focused
-          hints =
-              'Tab:Comments  j/k:Scroll  F:Fullscreen  h/←/Esc:Back  o:Open  q:Quit';
-        } else {
-          // Comments panel focused
-          if (_previousView == AppView.detail && _treeViewEnabled) {
-            final hasReplies =
-                _selectedComment != null &&
-                _selectedComment!.replies.isNotEmpty;
-            if (hasReplies) {
-              hints =
-                  'Tab:Preview  →:Exp  ←:Col  e:ExpAll  x:ColAll  ⏎:Drill  t:Tree  s:Sort  o:Open  q:Quit';
-            } else {
-              hints =
-                  'Tab:Preview  e:ExpAll  x:ColAll  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
-            }
-          } else if (_previousView == AppView.detail) {
-            hints =
-                'Tab:Preview  j/k:Nav  l/→:Replies  t:Tree  s:Sort  o:Open  c:Comment  q:Quit';
-          } else {
-            hints = 'Tab:Preview  j/k:Nav  l/→:Detail  o:Open  q:Quit';
-          }
-        }
-      } else {
-        hints = 'j/k:Scroll  F:Split  h/←/p/Esc:Back  o:Open  q:Quit';
-      }
-    } else if (_currentView == AppView.detail) {
-      final hasReplies =
-          _selectedComment != null && _selectedComment!.replies.isNotEmpty;
-      final canGoBack = _commentStack.length > 1;
-      final hasUrl = _selectedStory != null && _selectedStory!.url != null;
-
-      if (_treeViewEnabled && hasReplies) {
-        // In tree view with replies, show expand/collapse hints
-        hints = hasUrl
-            ? 'j/k:Nav  →:Exp  ←:Col  e:ExpAll  x:ColAll  ⏎:Drill  h/⌫:Back  t:Tree  s:Sort  p:Prev  o:Open  *:★Fav  q:Quit'
-            : 'j/k:Nav  →:Exp  ←:Col  e:ExpAll  x:ColAll  ⏎:Drill  h/⌫:Back  t:Tree  s:Sort  o:Open  c:Comm  *:★Fav  q:Quit';
-      } else if (_treeViewEnabled) {
-        // In tree view without replies on selected item
-        hints = hasUrl
-            ? 'j/k:Navigate  e:ExpandAll  x:CollapseAll  h/←/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  *:★Fav  q:Quit'
-            : 'j/k:Navigate  e:ExpandAll  x:CollapseAll  h/←/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  *:★Fav  q:Quit';
-      } else if (hasReplies) {
-        hints = hasUrl
-            ? 'j/k:Navigate  l/→:Replies  h/←/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  *:★Fav  q:Quit'
-            : 'j/k:Navigate  l/→:Replies  h/←/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  *:★Fav  q:Quit';
-      } else if (canGoBack) {
-        hints = hasUrl
-            ? 'j/k:Navigate  h/←/⌫:Back  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  *:★Fav  q:Quit'
-            : 'j/k:Navigate  h/←/⌫:Back  t:Tree  s:Sort  o:Open  c:Comment  *:★Fav  q:Quit';
-      } else {
-        hints = hasUrl
-            ? 'j/k:Navigate  h/←/⌫:Stories  t:Tree  s:Sort  p:Preview  o:Open  c:Comment  *:★Fav  q:Quit'
-            : 'j/k:Navigate  h/←/⌫:Stories  t:Tree  s:Sort  o:Open  c:Comment  *:★Fav  q:Quit';
-      }
-    } else if (_currentView == AppView.search) {
-      hints = 'Enter:Submit  Esc:Cancel  j/k:Navigate  o:Open  q:Quit';
-    } else {
-      hints =
-          'j/k:Navigate  l/→:Detail  s:Sort  p:Preview  o:Open  *:★Fav  /:Search  r:Refresh  q:Quit';
-    }
-
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 2),
-      child: Text(
-        hints,
-        style: TextStyle(color: Colors.grey, fontWeight: FontWeight.dim),
-      ),
-    );
+    return SizedBox(height: 0);
   }
 
   Component _buildSortDialog() {
@@ -1876,6 +1803,86 @@ class _HnAppState extends State<HnApp> {
           if (isCurrentSort)
             Text(' ✓', style: TextStyle(color: Colors.brightGreen)),
         ],
+      ),
+    );
+  }
+
+  Component _buildHelpDialog() {
+    return Center(
+      child: Container(
+        padding: EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          color: Colors.black,
+          border: BoxBorder.all(
+            style: BoxBorderStyle.rounded,
+            color: Colors.cyan,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'HELP',
+              style: TextStyle(color: Colors.cyan, fontWeight: FontWeight.bold),
+            ),
+            SizedBox(height: 1),
+            if (_currentView == AppView.list)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'j/k:Navigate  l/→:Detail  s:Sort  p:Preview  o:Open',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  Text(
+                    '*:★ Favorite  /:Search  r:Refresh  Tab:Switch Feed  q:Quit',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ],
+              )
+            else if (_currentView == AppView.detail)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'j/k:Navigate  e:ExpandAll  x:CollapseAll  h/←/⌫:Back',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  Text(
+                    't:Tree  s:Sort  p:Preview  o:Open  c:Comment  *:★ Fav  q:Quit',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ],
+              )
+            else if (_currentView == AppView.preview)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'j/k:Scroll  F:Split/Fullscreen  h/←/p/Esc:Back  Tab:Comments',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  Text('o:Open  q:Quit', style: TextStyle(color: Colors.white)),
+                ],
+              )
+            else if (_currentView == AppView.search)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Enter:Submit  Esc:Cancel  j/k:Navigate  o:Open  q:Quit',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ],
+              ),
+            SizedBox(height: 1),
+            Text(
+              'Global: ?:Help  Esc:Close Dialog  q:Quit',
+              style: TextStyle(color: Colors.grey, fontWeight: FontWeight.dim),
+            ),
+          ],
+        ),
       ),
     );
   }

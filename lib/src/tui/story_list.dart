@@ -172,24 +172,27 @@ class StoryList extends StatelessComponent {
                 ),
               ),
               // High engagement indicator
-              if (highEngagement)
+              if (highEngagement && story.sourceFeed == null)
                 Text(
                   '💬',
                   style: TextStyle(
                     color: isSelected ? Colors.brightCyan : Colors.cyan,
                   ),
                 ),
-              // Comment count
-              SizedBox(
-                width: highEngagement ? 7 : 8,
-                child: Text(
-                  '${story.commentCount}c',
-                  style: TextStyle(
-                    color: isSelected ? Colors.white : Colors.cyan,
-                    fontWeight: isSelected ? FontWeight.normal : FontWeight.dim,
+              // Comment count (only for HN stories, not RSS)
+              if (story.sourceFeed == null)
+                SizedBox(
+                  width: highEngagement ? 7 : 8,
+                  child: Text(
+                    '${story.commentCount}c',
+                    style: TextStyle(
+                      color: isSelected ? Colors.white : Colors.cyan,
+                      fontWeight: isSelected
+                          ? FontWeight.normal
+                          : FontWeight.dim,
+                    ),
                   ),
                 ),
-              ),
               // Time
               SizedBox(
                 width: 5,
