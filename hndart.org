@@ -210,9 +210,42 @@
 *** Implementation
     - Initialized in app.dart initState()
     - Passed to StoryList component for badge rendering
-    - Badges shown in gray when story not selected
-    - Badges shown as brackets with comma-separated feed names
-    - Only displayed when story appears in multiple feeds or context-aware views
+     - Badges shown in gray when story not selected
+     - Badges shown as brackets with comma-separated feed names
+     - Only displayed when story appears in multiple feeds or context-aware views
+** DONE [PR #10] FreshRSS Category Reader (feature/freshrss-feeds)
+   CLOSED: [2026-01-14 Wed]
+   :PROPERTIES:
+   :COMMITS: 1
+   :FILES: lib/src/models/freshrss_models.dart, lib/src/services/freshrss_service.dart, lib/src/tui/feed_selector.dart, lib/src/tui/app.dart, lib/src/api/hn_client.dart, lib/src/models/story.dart
+   :BASE: dev/all-features
+   :END:
+*** Changes
+    - Read RSS items from FreshRSS categories (tags)
+    - 2-tier navigation: Source tabs (HN/FreshRSS) → Category tabs → Items
+    - Numbered shortcuts (1-9) for quick category switching
+    - Google Reader API integration
+    - FreshRSS models: Tag, Subscription, Item
+    - Story.fromFreshRSS() factory for RSS item mapping
+    - Tab key switches between HN and FreshRSS sources
+*** Technical Details
+    - FeedSource enum (HN / FreshRSS) in hn_client.dart
+    - FreshRSSService uses Google Reader API endpoints:
+      - /tag/list - Fetch categories/tags
+      - /stream/contents/{tag_id} - Fetch all items in a category
+    - Simplified navigation (categories shown as tabs, not individual feeds)
+    - Shows first 9 categories with number key shortcuts
+    - Category labels truncated to fit in tabs
+    - Reuses existing StoryList component for RSS items
+*** Use Cases
+    - Categories like "academic", "lists", "news", "technews"
+    - Each category aggregates multiple RSS feeds
+    - Quick switching between different content types
+*** PR Strategy
+    - Self-contained feature
+    - Requires FreshRSS server (optional dependency)
+    - Clean UX matching HN feed switching
+    - May need documentation on FreshRSS setup
 * TODO Future Improvements
 ** TODO [Enhancement] Keyboard Shortcuts Help Screen
    :PROPERTIES:

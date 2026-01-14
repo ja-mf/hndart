@@ -6,23 +6,23 @@ import '../models/freshrss_models.dart';
 class FeedSelector extends StatelessComponent {
   final FeedSource currentSource;
   final FeedType? currentHnFeed;
-  final FreshRSSSubscription? currentFreshRssFeed;
-  final List<FreshRSSSubscription> freshrssFeeds;
+  final FreshRSSTag? currentFreshRssCategory;
+  final List<FreshRSSTag> freshrssCategories;
 
   final void Function(FeedSource) onSourceSelected;
   final void Function(FeedType) onHnFeedSelected;
-  final void Function(FreshRSSSubscription) onFreshRssFeedSelected;
+  final void Function(FreshRSSTag) onFreshRssCategorySelected;
 
   final bool isSearchActive;
 
   const FeedSelector({
     required this.currentSource,
     this.currentHnFeed,
-    this.currentFreshRssFeed,
-    required this.freshrssFeeds,
+    this.currentFreshRssCategory,
+    required this.freshrssCategories,
     required this.onSourceSelected,
     required this.onHnFeedSelected,
-    required this.onFreshRssFeedSelected,
+    required this.onFreshRssCategorySelected,
     this.isSearchActive = false,
   });
 
@@ -73,7 +73,9 @@ class FeedSelector extends StatelessComponent {
           if (currentSource == FeedSource.hn)
             ...FeedType.values.map((feed) => _buildHnTab(feed))
           else
-            ...freshrssFeeds.take(9).map((feed) => _buildFreshRssFeedTab(feed)),
+            ...freshrssCategories
+                .take(9)
+                .map((cat) => _buildFreshRssCategoryTab(cat)),
         ],
       ),
     );
@@ -113,18 +115,18 @@ class FeedSelector extends StatelessComponent {
     );
   }
 
-  Component _buildFreshRssFeedTab(FreshRSSSubscription feed) {
+  Component _buildFreshRssCategoryTab(FreshRSSTag category) {
     final isActive =
         currentSource == FeedSource.freshrss &&
-        feed.id == currentFreshRssFeed?.id &&
+        category.id == currentFreshRssCategory?.id &&
         !isSearchActive;
 
     // Get the index (1-9) for the number key shortcut
-    final index = freshrssFeeds.indexOf(feed);
+    final index = freshrssCategories.indexOf(category);
     final numberLabel = index < 9 ? '${index + 1}:' : '';
 
-    // Shorten feed title to fit in tab (max 10 chars after number label)
-    var label = feed.title;
+    // Shorten category label to fit in tab (max 10 chars after number label)
+    var label = category.label;
     final maxLength = numberLabel.isEmpty ? 12 : 10;
     if (label.length > maxLength) {
       label = '${label.substring(0, maxLength - 2)}..';

@@ -71,10 +71,10 @@ class _HnAppState extends State<HnApp> {
   // Navigation state
   FeedSource _currentSource = FeedSource.hn;
   FeedType _currentHnFeed = FeedType.top;
-  FreshRSSSubscription? _currentFreshRssFeed;
+  FreshRSSTag? _currentFreshRssCategory;
 
   // FreshRSS Data
-  List<FreshRSSSubscription> _freshrssFeeds = [];
+  List<FreshRSSTag> _freshrssCategories = [];
 
   List<Story> _stories = [];
   List<Story> _searchResults = [];
@@ -147,13 +147,13 @@ class _HnAppState extends State<HnApp> {
       password: freshRSSPass,
     );
 
-    // Load FreshRSS subscriptions
+    // Load FreshRSS categories/tags
     try {
-      final subs = await _freshRSSService!.fetchSubscriptions();
+      final tags = await _freshRSSService!.fetchTags();
       setState(() {
-        _freshrssFeeds = subs;
-        if (subs.isNotEmpty) {
-          _currentFreshRssFeed = subs.first;
+        _freshrssCategories = tags;
+        if (tags.isNotEmpty) {
+          _currentFreshRssCategory = tags.first;
         }
       });
     } catch (_) {
@@ -252,7 +252,7 @@ class _HnAppState extends State<HnApp> {
       _pollService.markStoriesAsSeen(_stories);
     } else {
       // FreshRSS Source
-      if (_currentFreshRssFeed == null) {
+      if (_currentFreshRssCategory == null) {
         setState(() {
           _stories = [];
           _isLoading = false;
@@ -262,7 +262,7 @@ class _HnAppState extends State<HnApp> {
 
       try {
         final items = await _freshRSSService!.fetchStreamContents(
-          _currentFreshRssFeed!.id,
+          _currentFreshRssCategory!.id,
         );
         final stories = items.map((i) => Story.fromFreshRSS(i)).toList();
         final sortedStories = _sortStories(stories);
@@ -299,10 +299,10 @@ class _HnAppState extends State<HnApp> {
     }
   }
 
-  void _switchFreshRssFeed(FreshRSSSubscription feed) {
+  void _switchFreshRssCategory(FreshRSSTag category) {
     setState(() {
       _currentSource = FeedSource.freshrss;
-      _currentFreshRssFeed = feed;
+      _currentFreshRssCategory = category;
       _selectedIndex = 0;
     });
     _loadStories();
@@ -927,66 +927,66 @@ class _HnAppState extends State<HnApp> {
     if (key == LogicalKey.digit1) {
       if (_currentSource == FeedSource.hn) {
         _switchHnFeed(FeedType.top);
-      } else if (_freshrssFeeds.isNotEmpty) {
-        _switchFreshRssFeed(_freshrssFeeds[0]);
+      } else if (_freshrssCategories.isNotEmpty) {
+        _switchFreshRssCategory(_freshrssCategories[0]);
       }
       return true;
     }
     if (key == LogicalKey.digit2) {
       if (_currentSource == FeedSource.hn) {
         _switchHnFeed(FeedType.newest);
-      } else if (_freshrssFeeds.length > 1) {
-        _switchFreshRssFeed(_freshrssFeeds[1]);
+      } else if (_freshrssCategories.length > 1) {
+        _switchFreshRssCategory(_freshrssCategories[1]);
       }
       return true;
     }
     if (key == LogicalKey.digit3) {
       if (_currentSource == FeedSource.hn) {
         _switchHnFeed(FeedType.best);
-      } else if (_freshrssFeeds.length > 2) {
-        _switchFreshRssFeed(_freshrssFeeds[2]);
+      } else if (_freshrssCategories.length > 2) {
+        _switchFreshRssCategory(_freshrssCategories[2]);
       }
       return true;
     }
     if (key == LogicalKey.digit4) {
       if (_currentSource == FeedSource.hn) {
         _switchHnFeed(FeedType.ask);
-      } else if (_freshrssFeeds.length > 3) {
-        _switchFreshRssFeed(_freshrssFeeds[3]);
+      } else if (_freshrssCategories.length > 3) {
+        _switchFreshRssCategory(_freshrssCategories[3]);
       }
       return true;
     }
     if (key == LogicalKey.digit5) {
       if (_currentSource == FeedSource.hn) {
         _switchHnFeed(FeedType.show);
-      } else if (_freshrssFeeds.length > 4) {
-        _switchFreshRssFeed(_freshrssFeeds[4]);
+      } else if (_freshrssCategories.length > 4) {
+        _switchFreshRssCategory(_freshrssCategories[4]);
       }
       return true;
     }
     if (key == LogicalKey.digit6) {
       if (_currentSource == FeedSource.hn) {
         _switchHnFeed(FeedType.favorites);
-      } else if (_freshrssFeeds.length > 5) {
-        _switchFreshRssFeed(_freshrssFeeds[5]);
+      } else if (_freshrssCategories.length > 5) {
+        _switchFreshRssCategory(_freshrssCategories[5]);
       }
       return true;
     }
     if (key == LogicalKey.digit7 && _currentSource == FeedSource.freshrss) {
-      if (_freshrssFeeds.length > 6) {
-        _switchFreshRssFeed(_freshrssFeeds[6]);
+      if (_freshrssCategories.length > 6) {
+        _switchFreshRssCategory(_freshrssCategories[6]);
       }
       return true;
     }
     if (key == LogicalKey.digit8 && _currentSource == FeedSource.freshrss) {
-      if (_freshrssFeeds.length > 7) {
-        _switchFreshRssFeed(_freshrssFeeds[7]);
+      if (_freshrssCategories.length > 7) {
+        _switchFreshRssCategory(_freshrssCategories[7]);
       }
       return true;
     }
     if (key == LogicalKey.digit9 && _currentSource == FeedSource.freshrss) {
-      if (_freshrssFeeds.length > 8) {
-        _switchFreshRssFeed(_freshrssFeeds[8]);
+      if (_freshrssCategories.length > 8) {
+        _switchFreshRssCategory(_freshrssCategories[8]);
       }
       return true;
     }
@@ -1423,11 +1423,11 @@ class _HnAppState extends State<HnApp> {
         ? FeedSelector(
             currentSource: _currentSource,
             currentHnFeed: _currentHnFeed,
-            currentFreshRssFeed: _currentFreshRssFeed,
-            freshrssFeeds: _freshrssFeeds,
+            currentFreshRssCategory: _currentFreshRssCategory,
+            freshrssCategories: _freshrssCategories,
             onSourceSelected: _switchSource,
             onHnFeedSelected: _switchHnFeed,
-            onFreshRssFeedSelected: _switchFreshRssFeed,
+            onFreshRssCategorySelected: _switchFreshRssCategory,
             isSearchActive: _currentView == AppView.search,
           )
         : SizedBox(height: 0);
