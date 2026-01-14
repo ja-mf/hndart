@@ -796,10 +796,14 @@ class _HnAppState extends State<HnApp> {
   bool _handleKeyEvent(KeyboardEvent event) {
     final key = event.logicalKey;
 
-    // Help dialog (available globally)
-    if (key == LogicalKey.slash && event.modifiers.shift) {
-      setState(() => _showHelpDialog = !_showHelpDialog);
-      return true;
+    // Help dialog (available globally) - triggered by ? key (Shift+/)
+    if (key == LogicalKey.slash) {
+      // Check if shift is pressed to distinguish from search (/)
+      if (event.modifiers.shift) {
+        setState(() => _showHelpDialog = !_showHelpDialog);
+        return true;
+      }
+      // Let the / key through for search - it will be handled by _handleListKeyEvent
     }
 
     // Close help dialog with Escape
