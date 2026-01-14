@@ -129,20 +129,36 @@ class StoryList extends StatelessComponent {
                   ),
                 ),
               // Score or Feed Name (for RSS items)
-              SizedBox(
-                width: hot || isFavorited || isNew || isUpdated ? 4 : 5,
-                child: Text(
-                  story.sourceFeed != null
-                      ? story.sourceFeed!
-                      : '${story.score}',
-                  style: TextStyle(
-                    color: isSelected
-                        ? Colors.white
-                        : (hot ? Colors.brightYellow : Colors.yellow),
-                    fontWeight: hot ? FontWeight.bold : FontWeight.normal,
+              if (story.sourceFeed != null)
+                SizedBox(
+                  width: 20,
+                  child: Text(
+                    story.sourceFeed!.length > 20
+                        ? '${story.sourceFeed!.substring(0, 17)}...'
+                        : story.sourceFeed!,
+                    style: TextStyle(
+                      color: isSelected ? Colors.white : Colors.grey,
+                      fontWeight: isSelected
+                          ? FontWeight.normal
+                          : FontWeight.dim,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                )
+              else
+                SizedBox(
+                  width: hot || isFavorited || isNew || isUpdated ? 4 : 5,
+                  child: Text(
+                    '${story.score}',
+                    style: TextStyle(
+                      color: isSelected
+                          ? Colors.white
+                          : (hot ? Colors.brightYellow : Colors.yellow),
+                      fontWeight: hot ? FontWeight.bold : FontWeight.normal,
+                    ),
                   ),
                 ),
-              ),
+              // Feed Name (for RSS items) shown in fixed-width column
               // Title
               Expanded(
                 child: Text(
