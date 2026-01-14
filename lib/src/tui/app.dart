@@ -150,15 +150,25 @@ class _HnAppState extends State<HnApp> {
     // Load FreshRSS categories/tags
     try {
       final tags = await _freshRSSService!.fetchTags();
+
+      // Add synthetic Favorites category at the beginning
+      final favoritesTag = FreshRSSTag(
+        id: 'user/-/state/com.google/starred',
+        label: 'Favorites',
+      );
+      final allTags = [favoritesTag, ...tags];
+
       setState(() {
-        _freshrssCategories = tags;
-        if (tags.isNotEmpty) {
-          _currentFreshRssCategory = tags.first;
+        _freshrssCategories = allTags;
+        if (allTags.isNotEmpty) {
+          _currentFreshRssCategory = allTags.first;
         }
       });
       // Debug logging
-      print('FreshRSS: Loaded ${tags.length} categories');
-      for (final tag in tags) {
+      print(
+        'FreshRSS: Loaded ${allTags.length} categories (including Favorites)',
+      );
+      for (final tag in allTags) {
         print('  - ${tag.label} (${tag.id})');
       }
     } catch (e) {

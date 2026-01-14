@@ -10,6 +10,7 @@ class Story {
   final int commentCount;
   final String? text; // Story body text (for Ask HN, Show HN, etc.)
   final String? domain; // Source domain
+  final String? sourceFeed; // Feed name (for RSS items)
 
   Story({
     required this.id,
@@ -21,6 +22,7 @@ class Story {
     required this.commentCount,
     this.text,
     this.domain,
+    this.sourceFeed,
   });
 
   factory Story.fromJson(Map<String, dynamic> json) {
@@ -58,6 +60,7 @@ class Story {
       commentCount: 0,
       text: item.content,
       domain: domain,
+      sourceFeed: item.feedTitle, // Add feed name
     );
   }
 

@@ -56,6 +56,7 @@ class FreshRSSItem {
   final int timestamp;
   final String content;
   final String feedId;
+  final String feedTitle;
 
   FreshRSSItem({
     required this.id,
@@ -65,6 +66,7 @@ class FreshRSSItem {
     required this.timestamp,
     required this.content,
     required this.feedId,
+    required this.feedTitle,
   });
 
   factory FreshRSSItem.fromJson(Map<String, dynamic> json) {
@@ -82,6 +84,7 @@ class FreshRSSItem {
       timestamp: (json['published'] as num?)?.toInt() ?? 0,
       content: content,
       feedId: origin?['streamId'] as String? ?? '',
+      feedTitle: origin?['title'] as String? ?? 'Unknown Feed',
     );
   }
 }

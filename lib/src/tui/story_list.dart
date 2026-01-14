@@ -128,11 +128,13 @@ class StoryList extends StatelessComponent {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-              // Score
+              // Score or Feed Name (for RSS items)
               SizedBox(
                 width: hot || isFavorited || isNew || isUpdated ? 4 : 5,
                 child: Text(
-                  '${story.score}',
+                  story.sourceFeed != null
+                      ? story.sourceFeed!
+                      : '${story.score}',
                   style: TextStyle(
                     color: isSelected
                         ? Colors.white
