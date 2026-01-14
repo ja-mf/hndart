@@ -796,14 +796,10 @@ class _HnAppState extends State<HnApp> {
   bool _handleKeyEvent(KeyboardEvent event) {
     final key = event.logicalKey;
 
-    // Help dialog (available globally) - triggered by ? key (Shift+/)
-    if (key == LogicalKey.slash) {
-      // Check if shift is pressed to distinguish from search (/)
-      if (event.modifiers.shift) {
-        setState(() => _showHelpDialog = !_showHelpDialog);
-        return true;
-      }
-      // Let the / key through for search - it will be handled by _handleListKeyEvent
+    // Help dialog (available globally) - triggered by H key
+    if (key == LogicalKey.keyH && event.modifiers.shift) {
+      setState(() => _showHelpDialog = !_showHelpDialog);
+      return true;
     }
 
     // Close help dialog with Escape
@@ -1882,7 +1878,7 @@ class _HnAppState extends State<HnApp> {
               ),
             SizedBox(height: 1),
             Text(
-              'Global: ?:Help  Esc:Close Dialog  q:Quit',
+              'Global: Shift+H:Help  Esc:Close Dialog  q:Quit',
               style: TextStyle(color: Colors.grey, fontWeight: FontWeight.dim),
             ),
           ],
