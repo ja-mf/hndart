@@ -1,19 +1,32 @@
 import 'package:nocterm/nocterm.dart';
 
 import '../api/hn_client.dart';
+import '../models/freshrss_models.dart';
 
 class FeedSelector extends StatelessComponent {
-  final FeedType currentFeed;
-  final void Function(FeedType) onFeedSelected;
+  final FeedSource currentSource;
+  final FeedType? currentHnFeed;
+  final FreshRSSSubscription? currentFreshRssFeed;
+  final List<FreshRSSSubscription> freshrssFeeds;
+
+  final void Function(FeedSource) onSourceSelected;
+  final void Function(FeedType) onHnFeedSelected;
+  final void Function(FreshRSSSubscription) onFreshRssFeedSelected;
+
   final bool isSearchActive;
 
   const FeedSelector({
-    required this.currentFeed,
-    required this.onFeedSelected,
+    required this.currentSource,
+    this.currentHnFeed,
+    this.currentFreshRssFeed,
+    required this.freshrssFeeds,
+    required this.onSourceSelected,
+    required this.onHnFeedSelected,
+    required this.onFreshRssFeedSelected,
     this.isSearchActive = false,
   });
 
-  String _feedLabel(FeedType feed) {
+  String _hnFeedLabel(FeedType feed) {
     return switch (feed) {
       FeedType.top => '1:Top',
       FeedType.newest => '2:New',
@@ -26,11 +39,19 @@ class FeedSelector extends StatelessComponent {
 
   @override
   Component build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [_buildSourceRow(), _buildCategoryRow()],
+    );
+  }
+
+  Component _buildSourceRow() {
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: 1, vertical: 0),
+      padding: EdgeInsets.symmetric(horizontal: 1),
       child: Row(
         children: [
-          ...FeedType.values.map((feed) => _buildTab(feed)),
+          _buildSourceTab(FeedSource.hn, 'Hacker News'),
+          _buildSourceTab(FeedSource.freshrss, 'FreshRSS'),
           Spacer(),
           if (isSearchActive)
             Text(
@@ -42,14 +63,77 @@ class FeedSelector extends StatelessComponent {
     );
   }
 
-  Component _buildTab(FeedType feed) {
-    final isActive = feed == currentFeed && !isSearchActive;
-    final label = _feedLabel(feed);
+  Component _buildCategoryRow() {
+    if (isSearchActive) return SizedBox(height: 0);
+
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 1),
+      child: Row(
+        children: [
+          if (currentSource == FeedSource.hn)
+            ...FeedType.values.map((feed) => _buildHnTab(feed))
+          else
+            ...freshrssFeeds.take(9).map((feed) => _buildFreshRssFeedTab(feed)),
+        ],
+      ),
+    );
+  }
+
+  Component _buildSourceTab(FeedSource source, String label) {
+    final isActive = currentSource == source;
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 1),
+      child: Text(
+        '[$label]',
+        style: TextStyle(
+          color: isActive ? Colors.brightYellow : Colors.grey,
+          fontWeight: isActive ? FontWeight.bold : FontWeight.dim,
+          decoration: isActive ? TextDecoration.underline : TextDecoration.none,
+        ),
+      ),
+    );
+  }
+
+  Component _buildHnTab(FeedType feed) {
+    final isActive =
+        currentSource == FeedSource.hn &&
+        feed == currentHnFeed &&
+        !isSearchActive;
+    final label = _hnFeedLabel(feed);
 
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 1),
       child: Text(
         '[$label]',
+        style: TextStyle(
+          color: isActive ? Colors.yellow : Colors.grey,
+          fontWeight: isActive ? FontWeight.bold : FontWeight.dim,
+        ),
+      ),
+    );
+  }
+
+  Component _buildFreshRssFeedTab(FreshRSSSubscription feed) {
+    final isActive =
+        currentSource == FeedSource.freshrss &&
+        feed.id == currentFreshRssFeed?.id &&
+        !isSearchActive;
+
+    // Get the index (1-9) for the number key shortcut
+    final index = freshrssFeeds.indexOf(feed);
+    final numberLabel = index < 9 ? '${index + 1}:' : '';
+
+    // Shorten feed title to fit in tab (max 10 chars after number label)
+    var label = feed.title;
+    final maxLength = numberLabel.isEmpty ? 12 : 10;
+    if (label.length > maxLength) {
+      label = '${label.substring(0, maxLength - 2)}..';
+    }
+
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 1),
+      child: Text(
+        '[$numberLabel$label]',
         style: TextStyle(
           color: isActive ? Colors.yellow : Colors.grey,
           fontWeight: isActive ? FontWeight.bold : FontWeight.dim,

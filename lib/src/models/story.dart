@@ -1,3 +1,5 @@
+import 'freshrss_models.dart';
+
 class Story {
   final int id;
   final String title;
@@ -7,6 +9,7 @@ class Story {
   final int time;
   final int commentCount;
   final String? text; // Story body text (for Ask HN, Show HN, etc.)
+  final String? domain; // Source domain
 
   Story({
     required this.id,
@@ -17,6 +20,7 @@ class Story {
     required this.time,
     required this.commentCount,
     this.text,
+    this.domain,
   });
 
   factory Story.fromJson(Map<String, dynamic> json) {
@@ -29,6 +33,31 @@ class Story {
       time: (json['time'] as num).toInt(),
       commentCount: (json['descendants'] as num?)?.toInt() ?? 0,
       text: json['text'] as String?,
+    );
+  }
+
+  factory Story.fromFreshRSS(FreshRSSItem item) {
+    // Generate a numeric ID from the string ID for compatibility with HN-centric parts
+    // String IDs are like "tag:google.com,2005:reader/item/000000000000003b"
+    final numericId = item.id.hashCode.abs();
+
+    String? domain;
+    if (item.url != null) {
+      try {
+        domain = Uri.parse(item.url!).host;
+      } catch (_) {}
+    }
+
+    return Story(
+      id: numericId,
+      title: item.title,
+      url: item.url,
+      author: item.author,
+      score: 0,
+      time: item.timestamp,
+      commentCount: 0,
+      text: item.content,
+      domain: domain,
     );
   }
 

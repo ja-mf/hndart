@@ -4,6 +4,8 @@ import 'package:http/http.dart' as http;
 import '../models/comment.dart';
 import '../models/story.dart';
 
+enum FeedSource { hn, freshrss }
+
 enum FeedType { top, newest, best, ask, show, favorites }
 
 class HnClient {

@@ -17,6 +17,8 @@ import 'search_view.dart';
 import 'story_detail.dart';
 import 'story_list.dart';
 
+import '../models/freshrss_models.dart';
+
 enum AppView { list, detail, search, preview }
 
 enum PreviewLayout { full, split }
@@ -65,7 +67,15 @@ class CommentLevel {
 class _HnAppState extends State<HnApp> {
   final HnClient _client = HnClient();
   AppView _currentView = AppView.list;
-  FeedType _currentFeed = FeedType.top;
+
+  // Navigation state
+  FeedSource _currentSource = FeedSource.hn;
+  FeedType _currentHnFeed = FeedType.top;
+  FreshRSSSubscription? _currentFreshRssFeed;
+
+  // FreshRSS Data
+  List<FreshRSSSubscription> _freshrssFeeds = [];
+
   List<Story> _stories = [];
   List<Story> _searchResults = [];
   int _selectedIndex = 0;
@@ -137,6 +147,19 @@ class _HnAppState extends State<HnApp> {
       password: freshRSSPass,
     );
 
+    // Load FreshRSS subscriptions
+    try {
+      final subs = await _freshRSSService!.fetchSubscriptions();
+      setState(() {
+        _freshrssFeeds = subs;
+        if (subs.isNotEmpty) {
+          _currentFreshRssFeed = subs.first;
+        }
+      });
+    } catch (_) {
+      // Silently ignore FreshRSS metadata errors
+    }
+
     // One-time migration: Import FreshRSS stars to local DB
     try {
       final freshRSSFavorites = await _freshRSSService!.fetchStarredItems();
@@ -197,36 +220,92 @@ class _HnAppState extends State<HnApp> {
       }
     }
 
-    List<int> ids;
+    if (_currentSource == FeedSource.hn) {
+      List<int> ids;
+      if (_currentHnFeed == FeedType.favorites) {
+        // Load favorites from local DB
+        try {
+          final favorites = await _favoritesService.getAllFavorites();
+          ids = favorites.map((f) => f['story_id'] as int).toList();
+        } catch (e) {
+          // Failed to load favorites, show empty list
+          setState(() {
+            _stories = [];
+            _isLoading = false;
+          });
+          return;
+        }
+      } else {
+        ids = await _client.fetchStoryIdsForFeed(_currentHnFeed);
+        ids = ids.take(75).toList();
+      }
 
-    if (_currentFeed == FeedType.favorites) {
-      // Load favorites from local DB
-      try {
-        final favorites = await _favoritesService.getAllFavorites();
-        ids = favorites.map((f) => f['story_id'] as int).toList();
-      } catch (e) {
-        // Failed to load favorites, show empty list
+      final stories = await _client.fetchStories(ids);
+      final sortedStories = _sortStories(stories);
+
+      setState(() {
+        _stories = sortedStories;
+        _isLoading = false;
+      });
+
+      // Mark stories as seen after loading
+      _pollService.markStoriesAsSeen(_stories);
+    } else {
+      // FreshRSS Source
+      if (_currentFreshRssFeed == null) {
         setState(() {
           _stories = [];
           _isLoading = false;
         });
         return;
       }
-    } else {
-      ids = await _client.fetchStoryIdsForFeed(_currentFeed);
-      ids = ids.take(75).toList();
+
+      try {
+        final items = await _freshRSSService!.fetchStreamContents(
+          _currentFreshRssFeed!.id,
+        );
+        final stories = items.map((i) => Story.fromFreshRSS(i)).toList();
+        final sortedStories = _sortStories(stories);
+
+        setState(() {
+          _stories = sortedStories;
+          _isLoading = false;
+        });
+      } catch (e) {
+        setState(() {
+          _stories = [];
+          _isLoading = false;
+        });
+      }
     }
+  }
 
-    final stories = await _client.fetchStories(ids);
-    final sortedStories = _sortStories(stories);
+  void _switchSource(FeedSource source) {
+    if (source != _currentSource) {
+      setState(() {
+        _currentSource = source;
+      });
+      _loadStories();
+    }
+  }
 
+  void _switchHnFeed(FeedType feed) {
+    if (feed != _currentHnFeed || _currentSource != FeedSource.hn) {
+      setState(() {
+        _currentSource = FeedSource.hn;
+        _currentHnFeed = feed;
+      });
+      _loadStories();
+    }
+  }
+
+  void _switchFreshRssFeed(FreshRSSSubscription feed) {
     setState(() {
-      _stories = sortedStories;
-      _isLoading = false;
+      _currentSource = FeedSource.freshrss;
+      _currentFreshRssFeed = feed;
+      _selectedIndex = 0;
     });
-
-    // Mark stories as seen after loading
-    _pollService.markStoriesAsSeen(_stories);
+    _loadStories();
   }
 
   /// Sort a list of stories based on current sort mode
@@ -390,7 +469,8 @@ class _HnAppState extends State<HnApp> {
       }
 
       // If we're in the favorites feed, remove from current list
-      if (_currentFeed == FeedType.favorites) {
+      if (_currentSource == FeedSource.hn &&
+          _currentHnFeed == FeedType.favorites) {
         setState(() {
           _stories = _stories.where((s) => s.id != story.id).toList();
           if (_selectedIndex >= _stories.length && _stories.isNotEmpty) {
@@ -665,21 +745,6 @@ class _HnAppState extends State<HnApp> {
     });
   }
 
-  void _switchFeed(FeedType feed) {
-    if (feed != _currentFeed) {
-      setState(() {
-        _currentFeed = feed;
-      });
-      _loadStories();
-    }
-  }
-
-  void _nextFeed() {
-    final feeds = FeedType.values;
-    final nextIndex = (feeds.indexOf(_currentFeed) + 1) % feeds.length;
-    _switchFeed(feeds[nextIndex]);
-  }
-
   void _openStoryUrl(Story story) {
     final url = story.url ?? story.hnUrl;
     Process.run('open', [url]);
@@ -853,32 +918,76 @@ class _HnAppState extends State<HnApp> {
     }
 
     if (key == LogicalKey.tab && !inSplitPreview) {
-      _nextFeed();
+      _switchSource(
+        _currentSource == FeedSource.hn ? FeedSource.freshrss : FeedSource.hn,
+      );
       return true;
     }
 
     if (key == LogicalKey.digit1) {
-      _switchFeed(FeedType.top);
+      if (_currentSource == FeedSource.hn) {
+        _switchHnFeed(FeedType.top);
+      } else if (_freshrssFeeds.isNotEmpty) {
+        _switchFreshRssFeed(_freshrssFeeds[0]);
+      }
       return true;
     }
     if (key == LogicalKey.digit2) {
-      _switchFeed(FeedType.newest);
+      if (_currentSource == FeedSource.hn) {
+        _switchHnFeed(FeedType.newest);
+      } else if (_freshrssFeeds.length > 1) {
+        _switchFreshRssFeed(_freshrssFeeds[1]);
+      }
       return true;
     }
     if (key == LogicalKey.digit3) {
-      _switchFeed(FeedType.best);
+      if (_currentSource == FeedSource.hn) {
+        _switchHnFeed(FeedType.best);
+      } else if (_freshrssFeeds.length > 2) {
+        _switchFreshRssFeed(_freshrssFeeds[2]);
+      }
       return true;
     }
     if (key == LogicalKey.digit4) {
-      _switchFeed(FeedType.ask);
+      if (_currentSource == FeedSource.hn) {
+        _switchHnFeed(FeedType.ask);
+      } else if (_freshrssFeeds.length > 3) {
+        _switchFreshRssFeed(_freshrssFeeds[3]);
+      }
       return true;
     }
     if (key == LogicalKey.digit5) {
-      _switchFeed(FeedType.show);
+      if (_currentSource == FeedSource.hn) {
+        _switchHnFeed(FeedType.show);
+      } else if (_freshrssFeeds.length > 4) {
+        _switchFreshRssFeed(_freshrssFeeds[4]);
+      }
       return true;
     }
     if (key == LogicalKey.digit6) {
-      _switchFeed(FeedType.favorites);
+      if (_currentSource == FeedSource.hn) {
+        _switchHnFeed(FeedType.favorites);
+      } else if (_freshrssFeeds.length > 5) {
+        _switchFreshRssFeed(_freshrssFeeds[5]);
+      }
+      return true;
+    }
+    if (key == LogicalKey.digit7 && _currentSource == FeedSource.freshrss) {
+      if (_freshrssFeeds.length > 6) {
+        _switchFreshRssFeed(_freshrssFeeds[6]);
+      }
+      return true;
+    }
+    if (key == LogicalKey.digit8 && _currentSource == FeedSource.freshrss) {
+      if (_freshrssFeeds.length > 7) {
+        _switchFreshRssFeed(_freshrssFeeds[7]);
+      }
+      return true;
+    }
+    if (key == LogicalKey.digit9 && _currentSource == FeedSource.freshrss) {
+      if (_freshrssFeeds.length > 8) {
+        _switchFreshRssFeed(_freshrssFeeds[8]);
+      }
       return true;
     }
 
@@ -895,8 +1004,26 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
 
-    // Right arrow or l enters detail view
-    if (key == LogicalKey.arrowRight || key == LogicalKey.keyL) {
+    // Navigation and Selection
+    if (key == LogicalKey.arrowUp || key == LogicalKey.keyK) {
+      if (_selectedIndex > 0) {
+        setState(() => _selectedIndex--);
+        _storyScrollController.ensureIndexVisible(index: _selectedIndex);
+      }
+      return true;
+    }
+
+    if (key == LogicalKey.arrowDown || key == LogicalKey.keyJ) {
+      if (_selectedIndex < _stories.length - 1) {
+        setState(() => _selectedIndex++);
+        _storyScrollController.ensureIndexVisible(index: _selectedIndex);
+      }
+      return true;
+    }
+
+    if (key == LogicalKey.enter ||
+        key == LogicalKey.arrowRight ||
+        key == LogicalKey.keyL) {
       if (_stories.isNotEmpty) {
         _enterDetailView(_stories[_selectedIndex]);
       }
@@ -1294,8 +1421,13 @@ class _HnAppState extends State<HnApp> {
     final feedRow =
         (_currentView == AppView.list || _currentView == AppView.search)
         ? FeedSelector(
-            currentFeed: _currentFeed,
-            onFeedSelected: _switchFeed,
+            currentSource: _currentSource,
+            currentHnFeed: _currentHnFeed,
+            currentFreshRssFeed: _currentFreshRssFeed,
+            freshrssFeeds: _freshrssFeeds,
+            onSourceSelected: _switchSource,
+            onHnFeedSelected: _switchHnFeed,
+            onFreshRssFeedSelected: _switchFreshRssFeed,
             isSearchActive: _currentView == AppView.search,
           )
         : SizedBox(height: 0);
