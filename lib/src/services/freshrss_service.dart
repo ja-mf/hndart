@@ -58,8 +58,10 @@ class FreshRSSService {
       final tags = (data['tags'] as List<dynamic>)
           .map((t) => FreshRSSTag.fromJson(t as Map<String, dynamic>))
           .where(
-            (t) => !t.id.contains('state/com.google/'),
-          ) // Filter out system states
+            (t) =>
+                !t.id.contains('state/com.google/') &&
+                !t.id.contains('/label/Uncategorized'),
+          ) // Filter out system states and Uncategorized
           .toList();
       return tags;
     } else {
@@ -298,6 +300,52 @@ class FreshRSSService {
   bool isStoryStarred(int storyId) {
     // Check in our cached favorite list
     return _favoriteStoryIds.contains(storyId);
+  }
+
+  /// Star a RSS item in FreshRSS using its FreshRSS item ID
+  /// This is used for items from FreshRSS feeds (not HN stories)
+  Future<bool> starRSSItem(String freshRSSItemId) async {
+    try {
+      final token = await _getEditToken();
+
+      final url = Uri.parse('$baseUrl/api/greader.php/reader/api/0/edit-tag');
+      final response = await http.post(
+        url,
+        headers: {'Authorization': 'GoogleLogin auth=$_authToken'},
+        body: {
+          'i': freshRSSItemId,
+          'a': 'user/-/state/com.google/starred',
+          'T': token,
+        },
+      );
+
+      return response.statusCode == 200 && response.body.trim() == 'OK';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /// Unstar a RSS item in FreshRSS using its FreshRSS item ID
+  /// This is used for items from FreshRSS feeds (not HN stories)
+  Future<bool> unstarRSSItem(String freshRSSItemId) async {
+    try {
+      final token = await _getEditToken();
+
+      final url = Uri.parse('$baseUrl/api/greader.php/reader/api/0/edit-tag');
+      final response = await http.post(
+        url,
+        headers: {'Authorization': 'GoogleLogin auth=$_authToken'},
+        body: {
+          'i': freshRSSItemId,
+          'r': 'user/-/state/com.google/starred',
+          'T': token,
+        },
+      );
+
+      return response.statusCode == 200 && response.body.trim() == 'OK';
+    } catch (e) {
+      return false;
+    }
   }
 
   /// Attempt to sync a batch of story IDs to FreshRSS

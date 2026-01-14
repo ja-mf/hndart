@@ -11,6 +11,7 @@ class Story {
   final String? text; // Story body text (for Ask HN, Show HN, etc.)
   final String? domain; // Source domain
   final String? sourceFeed; // Feed name (for RSS items)
+  final String? freshRSSItemId; // Original FreshRSS item ID for syncing
 
   Story({
     required this.id,
@@ -23,6 +24,7 @@ class Story {
     this.text,
     this.domain,
     this.sourceFeed,
+    this.freshRSSItemId,
   });
 
   factory Story.fromJson(Map<String, dynamic> json) {
@@ -61,6 +63,7 @@ class Story {
       text: item.content,
       domain: domain,
       sourceFeed: item.feedTitle, // Add feed name
+      freshRSSItemId: item.id, // Preserve original FreshRSS item ID for syncing
     );
   }
 

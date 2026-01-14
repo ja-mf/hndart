@@ -481,12 +481,21 @@ class _HnAppState extends State<HnApp> {
 
       // Try to unstar in FreshRSS (best-effort)
       if (_freshRSSService != null) {
-        _freshRSSService!.unstarStory(story.id);
+        if (story.freshRSSItemId != null) {
+          // FreshRSS item: use direct item ID
+          _freshRSSService!.unstarRSSItem(story.freshRSSItemId!);
+        } else {
+          // HN story: use legacy method
+          _freshRSSService!.unstarStory(story.id);
+        }
       }
 
       // If we're in the favorites feed, remove from current list
-      if (_currentSource == FeedSource.hn &&
-          _currentHnFeed == FeedType.favorites) {
+      if ((_currentSource == FeedSource.hn &&
+              _currentHnFeed == FeedType.favorites) ||
+          (_currentSource == FeedSource.freshrss &&
+              _currentFreshRssCategory?.id ==
+                  'user/-/state/com.google/starred')) {
         setState(() {
           _stories = _stories.where((s) => s.id != story.id).toList();
           if (_selectedIndex >= _stories.length && _stories.isNotEmpty) {
@@ -510,11 +519,21 @@ class _HnAppState extends State<HnApp> {
 
       // Try to star in FreshRSS (best-effort, async in background)
       if (_freshRSSService != null) {
-        _freshRSSService!.starStory(story.id).then((success) {
-          if (success) {
-            _favoritesService.markAsSynced(story.id);
-          }
-        });
+        if (story.freshRSSItemId != null) {
+          // FreshRSS item: use direct item ID
+          _freshRSSService!.starRSSItem(story.freshRSSItemId!).then((success) {
+            if (success) {
+              _favoritesService.markAsSynced(story.id);
+            }
+          });
+        } else {
+          // HN story: use legacy method
+          _freshRSSService!.starStory(story.id).then((success) {
+            if (success) {
+              _favoritesService.markAsSynced(story.id);
+            }
+          });
+        }
       }
 
       setState(() {});
