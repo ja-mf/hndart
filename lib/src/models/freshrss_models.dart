@@ -5,10 +5,14 @@ class FreshRSSTag {
   FreshRSSTag({required this.id, required this.label});
 
   factory FreshRSSTag.fromJson(Map<String, dynamic> json) {
-    return FreshRSSTag(
-      id: json['id'] as String,
-      label: json['label'] as String,
-    );
+    final id = json['id'] as String;
+    // Extract label from ID (e.g., "user/-/label/academic" -> "academic")
+    var label = id;
+    if (id.contains('/label/')) {
+      label = id.split('/label/').last;
+    }
+
+    return FreshRSSTag(id: id, label: label);
   }
 }
 

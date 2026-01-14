@@ -156,8 +156,14 @@ class _HnAppState extends State<HnApp> {
           _currentFreshRssCategory = tags.first;
         }
       });
-    } catch (_) {
-      // Silently ignore FreshRSS metadata errors
+      // Debug logging
+      print('FreshRSS: Loaded ${tags.length} categories');
+      for (final tag in tags) {
+        print('  - ${tag.label} (${tag.id})');
+      }
+    } catch (e) {
+      // Log FreshRSS errors for debugging
+      print('FreshRSS Error: $e');
     }
 
     // One-time migration: Import FreshRSS stars to local DB
