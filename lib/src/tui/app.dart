@@ -1538,6 +1538,7 @@ class _HnAppState extends State<HnApp> {
               treeViewEnabled: _treeViewEnabled,
               collapsedCommentIds: _collapsedCommentIds,
               pollService: _pollService,
+              favoritesService: _favoritesService,
             )
           : StoryList(
               stories: _stories,
@@ -1577,6 +1578,7 @@ class _HnAppState extends State<HnApp> {
         treeViewEnabled: _treeViewEnabled,
         collapsedCommentIds: _collapsedCommentIds,
         pollService: _pollService,
+        favoritesService: _favoritesService,
       );
     }
 

@@ -3,6 +3,7 @@ import 'package:nocterm/nocterm.dart';
 import '../models/comment.dart';
 import '../models/story.dart';
 import '../services/poll_service.dart';
+import '../services/favorites_service.dart';
 import 'app.dart';
 
 class StoryDetail extends StatelessComponent {
@@ -17,6 +18,7 @@ class StoryDetail extends StatelessComponent {
   final bool treeViewEnabled;
   final Set<int> collapsedCommentIds; // IDs of collapsed comments in tree view
   final PollService? pollService;
+  final FavoritesService? favoritesService;
 
   const StoryDetail({
     required this.story,
@@ -30,6 +32,7 @@ class StoryDetail extends StatelessComponent {
     this.treeViewEnabled = false,
     this.collapsedCommentIds = const {},
     this.pollService,
+    this.favoritesService,
   });
 
   String _formatRelativeTime(int unixTimestamp) {
@@ -99,14 +102,34 @@ class StoryDetail extends StatelessComponent {
   }
 
   Component _buildStoryHeader() {
+    final isFavorited = favoritesService?.isStoryStarred(story.id) ?? false;
+
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 2, vertical: 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            story.title,
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          Row(
+            children: [
+              // Star indicator for favorited stories
+              if (isFavorited)
+                Text(
+                  '★ ',
+                  style: TextStyle(
+                    color: Colors.yellow,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              Expanded(
+                child: Text(
+                  story.title,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
           ),
           Row(
             children: [
@@ -125,8 +148,10 @@ class StoryDetail extends StatelessComponent {
                 Text(' | ', style: TextStyle(color: Colors.grey)),
                 Text(
                   story.url!,
-                  style:
-                      TextStyle(color: Colors.cyan, fontWeight: FontWeight.dim),
+                  style: TextStyle(
+                    color: Colors.cyan,
+                    fontWeight: FontWeight.dim,
+                  ),
                 ),
               ],
             ],
@@ -153,17 +178,11 @@ class StoryDetail extends StatelessComponent {
           Text('↩ ', style: TextStyle(color: Colors.grey)),
           Text(
             parent.author,
-            style: TextStyle(
-              color: Colors.green,
-              fontWeight: FontWeight.bold,
-            ),
+            style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold),
           ),
           Text(
             ' (depth $depth)',
-            style: TextStyle(
-              color: Colors.grey,
-              fontWeight: FontWeight.dim,
-            ),
+            style: TextStyle(color: Colors.grey, fontWeight: FontWeight.dim),
           ),
           Text(' · ', style: TextStyle(color: Colors.grey)),
           Expanded(
@@ -178,12 +197,16 @@ class StoryDetail extends StatelessComponent {
   }
 
   /// Helper class to track comment with its depth in tree
-  List<(Comment, int)> _flattenComments(List<Comment> comments, int currentDepth) {
+  List<(Comment, int)> _flattenComments(
+    List<Comment> comments,
+    int currentDepth,
+  ) {
     final result = <(Comment, int)>[];
     for (final comment in comments) {
       result.add((comment, currentDepth));
       // Skip children if this comment is collapsed
-      if (comment.replies.isNotEmpty && !collapsedCommentIds.contains(comment.id)) {
+      if (comment.replies.isNotEmpty &&
+          !collapsedCommentIds.contains(comment.id)) {
         result.addAll(_flattenComments(comment.replies, currentDepth + 1));
       }
     }
@@ -232,7 +255,11 @@ class StoryDetail extends StatelessComponent {
     );
   }
 
-  Component _buildComment(Comment comment, bool isSelected, {int indentLevel = 0}) {
+  Component _buildComment(
+    Comment comment,
+    bool isSelected, {
+    int indentLevel = 0,
+  }) {
     // Display full comment text
     var text = comment.text;
 
@@ -252,8 +279,8 @@ class StoryDetail extends StatelessComponent {
       decoration: isSelected
           ? BoxDecoration(color: Colors.brightBlack)
           : isNew
-              ? BoxDecoration(color: Colors.blue) // Dim highlight for new comments
-              : null,
+          ? BoxDecoration(color: Colors.blue) // Dim highlight for new comments
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
