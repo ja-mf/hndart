@@ -242,15 +242,125 @@
     - Each category aggregates multiple RSS feeds
     - Quick switching between different content types
 *** PR Strategy
-    - Self-contained feature
-    - Requires FreshRSS server (optional dependency)
-    - Clean UX matching HN feed switching
-    - May need documentation on FreshRSS setup
+     - Self-contained feature
+     - Requires FreshRSS server (optional dependency)
+     - Clean UX matching HN feed switching
+     - May need documentation on FreshRSS setup
+** DONE [Feature] FreshRSS Feed Name Display & Truncation
+   COMPLETED: [2026-01-15 Wed]
+   :PROPERTIES:
+   :COMMITS: 1
+   :FILES: lib/src/models/freshrss_models.dart, lib/src/models/story.dart, lib/src/tui/story_list.dart
+   :END:
+   *** Changes
+       - Extract feed titles from FreshRSS API response (origin.title)
+       - Display feed name instead of score (0) for RSS items
+       - Implement fixed-width 20-character column for feed names
+       - Truncate long feed names with ellipsis to prevent line wrapping
+   *** Technical Details
+       - Added feedTitle field to FreshRSSItem model
+       - Updated Story.fromFreshRSS() to preserve feed name in sourceFeed field
+       - Conditional rendering: show feed name for RSS, score for HN stories
+       - All story list items maintain horizontal alignment
+   *** Benefits
+       - Shows which RSS feed each item comes from
+       - Cleaner, more organized display
+       - No line wrapping even with long feed names
+** DONE [Feature] FreshRSS Favorites Synthetic Category
+   COMPLETED: [2026-01-15 Wed]
+   :PROPERTIES:
+   :COMMITS: 1
+   :FILES: lib/src/tui/app.dart, lib/src/services/freshrss_service.dart
+   :END:
+   *** Changes
+       - Add synthetic "Favorites" category at start of category list
+       - Uses /starred endpoint (user/-/state/com.google/starred)
+       - Press 1 to view all starred items from FreshRSS
+       - Automatically integrated with existing category loading
+   *** Technical Details
+       - Prepends synthetic tag in _initializeServices()
+       - Reuses fetchStreamContents() logic (works with starred stream)
+       - Already had Uncategorized filtering from previous work
+   *** Benefits
+       - Quick access to all starred items from RSS
+       - Consistent navigation with regular categories
+       - No special handling needed in UI
+** DONE [Feature] Bidirectional FreshRSS Favorite Syncing
+   COMPLETED: [2026-01-15 Wed]
+   :PROPERTIES:
+   :COMMITS: 1
+   :FILES: lib/src/models/story.dart, lib/src/services/freshrss_service.dart, lib/src/tui/app.dart
+   :END:
+   *** Changes
+       - Articles marked as favorites in TUI sync to FreshRSS server
+       - Articles unstarred from Favorites category removed from list
+       - Smart detection: FreshRSS items vs HN stories
+   *** Technical Implementation
+       - Added freshRSSItemId field to Story model (preserves original item IDs)
+       - Created starRSSItem() and unstarRSSItem() methods in FreshRSSService
+       - Enhanced _toggleFavorite() with conditional routing based on item type
+       - Uses same /edit-tag endpoint as HN favorites
+   *** API Details
+       - Endpoint: /edit-tag (POST)
+       - Parameters: i (item ID), a/r (add/remove tags), T (edit token)
+   *** Benefits
+       - Seamless sync between TUI and FreshRSS
+       - No data loss when favorites are managed from multiple interfaces
+       - Best-effort sync (background, non-blocking)
+       - Full backward compatibility with HN stories
+** DONE [Feature] Contextual Help Dialog System
+   COMPLETED: [2026-01-15 Wed]
+   :PROPERTIES:
+   :COMMITS: 2
+   :FILES: lib/src/tui/app.dart, lib/src/tui/story_list.dart
+   :END:
+   *** Changes
+       - Press Shift+H to toggle context-aware help dialog
+       - Shows relevant shortcuts for current view (list/detail/preview/search)
+       - Press Esc to close help dialog
+       - Global shortcut available in all views
+   *** UI Improvements
+       - Removed persistent hints footer from bottom of screen
+       - Removed yellow border and "Hacker News Explorer" header
+       - Result: Cleaner, minimalist interface
+       - Help on demand instead of always visible
+   *** Technical Details
+       - Added _showHelpDialog state variable
+       - Global help handler in _handleKeyEvent() (intercepts Shift+H)
+       - Context-aware text generation in _buildHelpDialog()
+       - Cyan-colored dialog border for visual separation
+   *** Dialog Contents (Context-Specific)
+       - List view: Navigation, detail/preview/sort/search/refresh
+       - Detail view: Comment navigation, tree mode, sorting, back
+       - Preview view: Scrolling, split/fullscreen, focus toggle
+       - Search view: Submit/cancel, navigation, open
+       - Global: Shift+H to help, Esc to close, q to quit
+   *** Benefits
+       - Discoverability without information overload
+       - Reduces learning curve for new users
+       - Keeps interface clean and minimal
+       - No need to remember all shortcuts
+** DONE [Enhancement] Hide Comment Count for FreshRSS Feeds
+   COMPLETED: [2026-01-15 Wed]
+   :PROPERTIES:
+   :COMMITS: 1
+   :FILES: lib/src/tui/story_list.dart
+   :END:
+   *** Changes
+       - Comment count column (##c) now only displays for HN stories
+       - FreshRSS feed items don't show comments (no comment data in RSS)
+       - Conditional rendering based on story.sourceFeed presence
+   *** Benefits
+       - Cleaner display for RSS items (removes irrelevant column)
+       - Consistent with RSS reader conventions
+       - Maintains comment count for HN items where it's relevant
 * TODO Future Improvements
-** TODO [Enhancement] Keyboard Shortcuts Help Screen
+** DONE [Enhancement] Keyboard Shortcuts Help Screen
+   COMPLETED: [2026-01-15 Wed]
    :PROPERTIES:
    :CATEGORY: UX
    :PRIORITY: High
+   :STATUS: Implemented as contextual help dialog with Shift+H
    :END:
 *** Implementation Ideas
     - Press '?' to show help overlay
