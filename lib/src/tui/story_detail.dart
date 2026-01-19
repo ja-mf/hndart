@@ -94,25 +94,9 @@ class StoryDetail extends StatelessComponent {
         if (totalComments > 0)
           Container(
             padding: EdgeInsets.symmetric(horizontal: 2, vertical: 0),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Comment $currentPosition of $totalComments',
-                  style: TextStyle(
-                    color: Colors.grey,
-                    fontWeight: FontWeight.dim,
-                  ),
-                ),
-                if (treeViewEnabled)
-                  Text(
-                    'n/N=sibling | p=parent | r=root',
-                    style: TextStyle(
-                      color: Colors.grey,
-                      fontWeight: FontWeight.dim,
-                    ),
-                  ),
-              ],
+            child: Text(
+              'Comment $currentPosition of $totalComments',
+              style: TextStyle(color: Colors.grey, fontWeight: FontWeight.dim),
             ),
           ),
       ],
@@ -305,7 +289,7 @@ class StoryDetail extends StatelessComponent {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Comment header - HN style
+          // Comment header - HN style (single line)
           Row(
             children: [
               // Collapse/expand indicator in tree view
@@ -342,15 +326,20 @@ class StoryDetail extends StatelessComponent {
                   fontWeight: FontWeight.dim,
                 ),
               ),
-              // Navigation links based on depth
+              // Navigation links based on depth (faint with highlighted shortcuts)
               if (depth >= 2 && treeViewEnabled) ...[
                 Text(
-                  'root',
+                  'r',
                   style: TextStyle(
-                    color: isSelected ? Colors.brightCyan : Colors.cyan,
-                    fontWeight: isSelected
-                        ? FontWeight.bold
-                        : FontWeight.normal,
+                    color: isSelected ? Colors.white : Colors.grey,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  'oot',
+                  style: TextStyle(
+                    color: Colors.brightBlack,
+                    fontWeight: FontWeight.dim,
                   ),
                 ),
                 Text(
@@ -363,12 +352,17 @@ class StoryDetail extends StatelessComponent {
               ],
               if (depth >= 1 && treeViewEnabled) ...[
                 Text(
-                  'parent',
+                  'p',
                   style: TextStyle(
-                    color: isSelected ? Colors.brightCyan : Colors.cyan,
-                    fontWeight: isSelected
-                        ? FontWeight.bold
-                        : FontWeight.normal,
+                    color: isSelected ? Colors.white : Colors.grey,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  'arent',
+                  style: TextStyle(
+                    color: Colors.brightBlack,
+                    fontWeight: FontWeight.dim,
                   ),
                 ),
                 Text(
@@ -381,7 +375,52 @@ class StoryDetail extends StatelessComponent {
               ],
               if (treeViewEnabled) ...[
                 Text(
-                  'next',
+                  'prev(',
+                  style: TextStyle(
+                    color: Colors.brightBlack,
+                    fontWeight: FontWeight.dim,
+                  ),
+                ),
+                Text(
+                  'N',
+                  style: TextStyle(
+                    color: isSelected ? Colors.white : Colors.grey,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  ')',
+                  style: TextStyle(
+                    color: Colors.brightBlack,
+                    fontWeight: FontWeight.dim,
+                  ),
+                ),
+                Text(
+                  ' | ',
+                  style: TextStyle(
+                    color: Colors.grey,
+                    fontWeight: FontWeight.dim,
+                  ),
+                ),
+                Text(
+                  'n',
+                  style: TextStyle(
+                    color: isSelected ? Colors.white : Colors.grey,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  'ext',
+                  style: TextStyle(
+                    color: Colors.brightBlack,
+                    fontWeight: FontWeight.dim,
+                  ),
+                ),
+              ],
+              // Metrics inline if has replies
+              if (hasReplies) ...[
+                Text(
+                  ' [',
                   style: TextStyle(
                     color: isSelected ? Colors.brightCyan : Colors.cyan,
                     fontWeight: isSelected
@@ -389,15 +428,8 @@ class StoryDetail extends StatelessComponent {
                         : FontWeight.normal,
                   ),
                 ),
-              ],
-            ],
-          ),
-          // Metrics row (second line if has replies)
-          if (hasReplies) ...[
-            Row(
-              children: [
                 Text(
-                  '[$replyCount ${replyCount == 1 ? 'reply' : 'replies'}',
+                  '$replyCount ${replyCount == 1 ? 'reply' : 'replies'}',
                   style: TextStyle(
                     color: isSelected ? Colors.brightCyan : Colors.cyan,
                     fontWeight: isSelected
@@ -435,8 +467,8 @@ class StoryDetail extends StatelessComponent {
                   ),
                 ),
               ],
-            ),
-          ],
+            ],
+          ),
           // Comment text
           Container(
             child: Text(
