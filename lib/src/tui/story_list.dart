@@ -89,7 +89,7 @@ class StoryList extends StatelessComponent {
         return Container(
           padding: EdgeInsets.symmetric(horizontal: 1),
           decoration: isSelected
-              ? BoxDecoration(color: Colors.brightBlack)
+              ? BoxDecoration(color: Color.fromRGB(0, 70, 100))
               : null,
           child: Row(
             children: [

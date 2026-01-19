@@ -98,7 +98,7 @@ class _HnAppState extends State<HnApp> {
   CommentSortMode _commentSortMode = CommentSortMode.none;
   bool _showSortDialog = false;
   int _selectedSortOption = 0; // Selected option in sort dialog
-  bool _treeViewEnabled = false; // Toggle for tree view with indentation
+  bool _treeViewEnabled = true; // Toggle for tree view with indentation
   Set<int> _collapsedCommentIds = {}; // Track collapsed comments in tree view
   final ScrollController _commentScrollController = ScrollController();
   final ScrollController _storyScrollController = ScrollController();
