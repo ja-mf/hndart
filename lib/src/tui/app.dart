@@ -1359,6 +1359,14 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
 
+    // Ctrl+O: Force open story URL (bypass comment URLs)
+    if (key == LogicalKey.keyO && event.modifiers.ctrl) {
+      if (_selectedStory != null) {
+        _openStoryUrl(_selectedStory!);
+      }
+      return true;
+    }
+
     // Toggle favorite (star/unstar in FreshRSS) - using * key
     if (key == LogicalKey.asterisk ||
         (key == LogicalKey.digit8 && event.modifiers.shift)) {
@@ -2097,7 +2105,7 @@ class _HnAppState extends State<HnApp> {
                     style: TextStyle(color: Colors.white),
                   ),
                   Text(
-                    's:Sort  v:Preview  o:OpenURLs  c:Comment  *:★ Fav  q:Quit',
+                    's:Sort  v:Preview  o:URLs  Ctrl+O:Story  c:Comment  *:★ Fav  q:Quit',
                     style: TextStyle(color: Colors.white),
                   ),
                 ],
