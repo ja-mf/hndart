@@ -118,6 +118,11 @@ class _HnAppState extends State<HnApp> {
   // Help dialog state
   bool _showHelpDialog = false;
 
+  // URL selection menu state
+  bool _showUrlMenu = false;
+  List<String> _urlMenuOptions = [];
+  int _selectedUrlIndex = 0;
+
   // Simple nvim preview service
   late final SimpleNvimPreview _nvimPreview;
 
@@ -931,6 +936,39 @@ class _HnAppState extends State<HnApp> {
     Process.run('open', [url]);
   }
 
+  /// Open URLs from comment text
+  void _openCommentUrls() {
+    final comment = _selectedComment;
+    if (comment == null) return;
+
+    final urls = comment.urls;
+    if (urls.isEmpty) return;
+
+    if (urls.length == 1) {
+      // Only one URL, open directly
+      Process.run('open', [urls[0]]);
+    } else {
+      // Multiple URLs, show selection menu
+      setState(() {
+        _showUrlMenu = true;
+        _urlMenuOptions = urls;
+        _selectedUrlIndex = 0;
+      });
+    }
+  }
+
+  /// Open the selected URL from menu
+  void _openSelectedUrl() {
+    if (_selectedUrlIndex >= 0 && _selectedUrlIndex < _urlMenuOptions.length) {
+      Process.run('open', [_urlMenuOptions[_selectedUrlIndex]]);
+      setState(() {
+        _showUrlMenu = false;
+        _urlMenuOptions = [];
+        _selectedUrlIndex = 0;
+      });
+    }
+  }
+
   bool _handleKeyEvent(KeyboardEvent event) {
     final key = event.logicalKey;
 
@@ -1239,6 +1277,39 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
 
+    // Handle URL menu first
+    if (_showUrlMenu) {
+      if (key == LogicalKey.escape) {
+        setState(() {
+          _showUrlMenu = false;
+          _urlMenuOptions = [];
+          _selectedUrlIndex = 0;
+        });
+        return true;
+      }
+
+      if (key == LogicalKey.arrowUp || key == LogicalKey.keyK) {
+        if (_selectedUrlIndex > 0) {
+          setState(() => _selectedUrlIndex--);
+        }
+        return true;
+      }
+
+      if (key == LogicalKey.arrowDown || key == LogicalKey.keyJ) {
+        if (_selectedUrlIndex < _urlMenuOptions.length - 1) {
+          setState(() => _selectedUrlIndex++);
+        }
+        return true;
+      }
+
+      if (key == LogicalKey.enter) {
+        _openSelectedUrl();
+        return true;
+      }
+
+      return false;
+    }
+
     // In split preview, don't handle h key for back navigation (but allow arrow-left for tree collapse)
     if (inSplitPreview && key == LogicalKey.keyH) {
       return false;
@@ -1276,8 +1347,15 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
 
-    if (key == LogicalKey.keyO && _selectedStory != null) {
-      _openStoryUrl(_selectedStory!);
+    if (key == LogicalKey.keyO) {
+      // Try to open URLs from selected comment first
+      final comment = _selectedComment;
+      if (comment != null && comment.urls.isNotEmpty) {
+        _openCommentUrls();
+      } else if (_selectedStory != null) {
+        // Fall back to opening story URL
+        _openStoryUrl(_selectedStory!);
+      }
       return true;
     }
 
@@ -1665,6 +1743,7 @@ class _HnAppState extends State<HnApp> {
             ),
             if (_showSortDialog) _buildSortDialog(),
             if (_showStorySortDialog) _buildStorySortDialog(),
+            if (_showUrlMenu) _buildUrlMenu(),
             if (_showHelpDialog) _buildHelpDialog(),
           ],
         ),
@@ -2018,7 +2097,7 @@ class _HnAppState extends State<HnApp> {
                     style: TextStyle(color: Colors.white),
                   ),
                   Text(
-                    's:Sort  v:Preview  o:Open  c:Comment  *:★ Fav  q:Quit',
+                    's:Sort  v:Preview  o:OpenURLs  c:Comment  *:★ Fav  q:Quit',
                     style: TextStyle(color: Colors.white),
                   ),
                 ],
@@ -2047,6 +2126,68 @@ class _HnAppState extends State<HnApp> {
             SizedBox(height: 1),
             Text(
               'Global: Shift+H:Help  Esc:Close Dialog  q:Quit',
+              style: TextStyle(color: Colors.grey, fontWeight: FontWeight.dim),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Component _buildUrlMenu() {
+    return Center(
+      child: Container(
+        padding: EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          color: Colors.black,
+          border: BoxBorder.all(
+            style: BoxBorderStyle.rounded,
+            color: Colors.cyan,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Select URL to open:',
+              style: TextStyle(color: Colors.cyan, fontWeight: FontWeight.bold),
+            ),
+            SizedBox(height: 1),
+            ...List.generate(_urlMenuOptions.length, (index) {
+              final isSelected = index == _selectedUrlIndex;
+              final url = _urlMenuOptions[index];
+              // Truncate long URLs
+              final displayUrl = url.length > 60
+                  ? '${url.substring(0, 57)}...'
+                  : url;
+
+              return Container(
+                decoration: isSelected
+                    ? BoxDecoration(color: Color.fromRGB(30, 30, 35))
+                    : null,
+                child: Row(
+                  children: [
+                    Text(
+                      isSelected ? '▶ ' : '  ',
+                      style: TextStyle(
+                        color: Colors.yellow,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      displayUrl,
+                      style: TextStyle(
+                        color: isSelected ? Colors.white : Colors.grey,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+            SizedBox(height: 1),
+            Text(
+              'j/k:Navigate  Enter:Open  Esc:Cancel',
               style: TextStyle(color: Colors.grey, fontWeight: FontWeight.dim),
             ),
           ],

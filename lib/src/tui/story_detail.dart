@@ -282,7 +282,7 @@ class StoryDetail extends StatelessComponent {
     return Container(
       padding: EdgeInsets.only(left: leftPadding, top: 1, right: 1),
       decoration: isSelected
-          ? BoxDecoration(color: Colors.brightBlack)
+          ? BoxDecoration(color: Color.fromRGB(30, 30, 35)) // Very dark grey
           : isNew
           ? BoxDecoration(color: Colors.blue) // Dim highlight for new comments
           : null,
@@ -292,6 +292,15 @@ class StoryDetail extends StatelessComponent {
           // Comment header - HN style (single line)
           Row(
             children: [
+              // Selection indicator
+              if (isSelected)
+                Text(
+                  '▶ ',
+                  style: TextStyle(
+                    color: Colors.yellow,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               // Collapse/expand indicator in tree view
               if (treeViewEnabled && hasReplies) ...[
                 Text(
@@ -331,8 +340,8 @@ class StoryDetail extends StatelessComponent {
                 Text(
                   'r',
                   style: TextStyle(
-                    color: isSelected ? Colors.white : Colors.grey,
-                    fontWeight: FontWeight.bold,
+                    color: Colors.brightBlack,
+                    fontWeight: FontWeight.normal,
                   ),
                 ),
                 Text(
@@ -354,8 +363,8 @@ class StoryDetail extends StatelessComponent {
                 Text(
                   'p',
                   style: TextStyle(
-                    color: isSelected ? Colors.white : Colors.grey,
-                    fontWeight: FontWeight.bold,
+                    color: Colors.brightBlack,
+                    fontWeight: FontWeight.normal,
                   ),
                 ),
                 Text(
@@ -384,8 +393,8 @@ class StoryDetail extends StatelessComponent {
                 Text(
                   'N',
                   style: TextStyle(
-                    color: isSelected ? Colors.white : Colors.grey,
-                    fontWeight: FontWeight.bold,
+                    color: Colors.brightBlack,
+                    fontWeight: FontWeight.normal,
                   ),
                 ),
                 Text(
@@ -405,8 +414,8 @@ class StoryDetail extends StatelessComponent {
                 Text(
                   'n',
                   style: TextStyle(
-                    color: isSelected ? Colors.white : Colors.grey,
-                    fontWeight: FontWeight.bold,
+                    color: Colors.brightBlack,
+                    fontWeight: FontWeight.normal,
                   ),
                 ),
                 Text(

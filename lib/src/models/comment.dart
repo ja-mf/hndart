@@ -153,4 +153,11 @@ class Comment {
     }
     return parent.replies;
   }
+
+  /// Extract URLs from comment text
+  List<String> get urls {
+    final urlPattern = RegExp(r'https?://[^\s)\]]+', caseSensitive: false);
+    final matches = urlPattern.allMatches(text);
+    return matches.map((m) => m.group(0)!).toList();
+  }
 }
