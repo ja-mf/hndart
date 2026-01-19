@@ -3,7 +3,7 @@ import 'package:nocterm/nocterm.dart';
 import '../models/comment.dart';
 import '../models/story.dart';
 import '../services/poll_service.dart';
-import '../services/favorites_service.dart';
+import '../services/markdown_favorites_service.dart';
 import 'app.dart';
 
 class StoryDetail extends StatelessComponent {
@@ -18,7 +18,7 @@ class StoryDetail extends StatelessComponent {
   final bool treeViewEnabled;
   final Set<int> collapsedCommentIds; // IDs of collapsed comments in tree view
   final PollService? pollService;
-  final FavoritesService? favoritesService;
+  final MarkdownFavoritesService? favoritesService;
 
   const StoryDetail({
     required this.story,

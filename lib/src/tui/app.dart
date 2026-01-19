@@ -10,7 +10,7 @@ import '../services/article_extractor.dart';
 import '../services/poll_service.dart';
 import '../services/simple_nvim_preview.dart';
 import '../services/freshrss_service.dart';
-import '../services/favorites_service.dart';
+import '../services/markdown_favorites_service.dart';
 import 'article_preview.dart';
 import 'feed_selector.dart';
 import 'search_view.dart';
@@ -90,7 +90,7 @@ class _HnAppState extends State<HnApp> {
   FreshRSSService? _freshRSSService;
 
   // Local favorites storage (source of truth)
-  late final FavoritesService _favoritesService;
+  late final MarkdownFavoritesService _favoritesService;
 
   // Comment state for detail view - hierarchical navigation
   List<CommentLevel> _commentStack = [];
@@ -132,7 +132,7 @@ class _HnAppState extends State<HnApp> {
     _pollService = PollService(_client);
     _pollService.startPolling(() => setState(() {}));
     _nvimPreview = SimpleNvimPreview();
-    _favoritesService = FavoritesService();
+    _favoritesService = MarkdownFavoritesService();
 
     // Initialize services and load data
     _initializeServices();

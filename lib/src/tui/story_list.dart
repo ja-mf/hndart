@@ -2,7 +2,7 @@ import 'package:nocterm/nocterm.dart';
 
 import '../models/story.dart';
 import '../services/poll_service.dart';
-import '../services/favorites_service.dart';
+import '../services/markdown_favorites_service.dart';
 
 class StoryList extends StatelessComponent {
   final List<Story> stories;
@@ -10,7 +10,7 @@ class StoryList extends StatelessComponent {
   final bool isLoading;
   final ScrollController? scrollController;
   final PollService? pollService;
-  final FavoritesService? favoritesService;
+  final MarkdownFavoritesService? favoritesService;
 
   const StoryList({
     required this.stories,
