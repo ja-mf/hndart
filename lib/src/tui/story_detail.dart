@@ -57,23 +57,6 @@ class StoryDetail extends StatelessComponent {
     }
   }
 
-  /// Generate sort info text based on current sort mode
-  String _getSortInfo(Comment comment) {
-    switch (sortMode) {
-      case CommentSortMode.none:
-        return '';
-      case CommentSortMode.replies:
-        return '↑${comment.replies.length}';
-      case CommentSortMode.treeSize:
-        final size = comment.treeSize;
-        return '⊕$size';
-      case CommentSortMode.date:
-        return _formatRelativeTime(comment.time);
-      case CommentSortMode.lastActivity:
-        return '⌚${_formatRelativeTime(comment.lastCommentTime)}';
-    }
-  }
-
   @override
   Component build(BuildContext context) {
     // Build header content based on depth
@@ -81,6 +64,16 @@ class StoryDetail extends StatelessComponent {
     final headerContent = (depth == 0 || parentComment == null)
         ? _buildStoryHeader()
         : _buildParentContext();
+
+    // Calculate total comments in current view
+    int totalComments = 0;
+    if (treeViewEnabled) {
+      totalComments = _flattenComments(comments, 0).length;
+    } else {
+      totalComments = comments.length;
+    }
+
+    final currentPosition = selectedCommentIndex + 1;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -97,6 +90,31 @@ class StoryDetail extends StatelessComponent {
         ),
         // Comments section (takes remaining space)
         Expanded(child: _buildCommentsSection()),
+        // Footer with scroll position
+        if (totalComments > 0)
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 2, vertical: 0),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Comment $currentPosition of $totalComments',
+                  style: TextStyle(
+                    color: Colors.grey,
+                    fontWeight: FontWeight.dim,
+                  ),
+                ),
+                if (treeViewEnabled)
+                  Text(
+                    'n/N=sibling | p=parent | r=root',
+                    style: TextStyle(
+                      color: Colors.grey,
+                      fontWeight: FontWeight.dim,
+                    ),
+                  ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -274,6 +292,9 @@ class StoryDetail extends StatelessComponent {
     // Calculate left padding: base (2) + indentation (2 per level)
     final leftPadding = (2 + (indentLevel * 2)).toDouble();
 
+    // Determine depth for HN-style links
+    final depth = indentLevel;
+
     return Container(
       padding: EdgeInsets.only(left: leftPadding, top: 1, right: 1),
       decoration: isSelected
@@ -284,29 +305,20 @@ class StoryDetail extends StatelessComponent {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Comment header
+          // Comment header - HN style
           Row(
             children: [
               // Collapse/expand indicator in tree view
               if (treeViewEnabled && hasReplies) ...[
                 Text(
-                  isCollapsed ? '▶ ' : '▼ ',
+                  isCollapsed ? '[+] ' : '[–] ',
                   style: TextStyle(
                     color: isSelected ? Colors.brightYellow : Colors.yellow,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
               ],
-              // Sort info (if active)
-              if (sortMode != CommentSortMode.none) ...[
-                Text(
-                  '${_getSortInfo(comment)} ',
-                  style: TextStyle(
-                    color: isSelected ? Colors.brightYellow : Colors.yellow,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
+              // Author name
               Text(
                 comment.author,
                 style: TextStyle(
@@ -314,15 +326,76 @@ class StoryDetail extends StatelessComponent {
                   fontWeight: FontWeight.bold,
                 ),
               ),
+              // Time
               Text(
-                ' ${_formatRelativeTime(comment.time)}',
+                ' ${_formatRelativeTime(comment.time)} ago',
                 style: TextStyle(
                   color: isSelected ? Colors.white : Colors.grey,
                   fontWeight: isSelected ? FontWeight.normal : FontWeight.dim,
                 ),
               ),
-              if (hasReplies) ...[
-                Text('  ', style: TextStyle(color: Colors.grey)),
+              // Separator
+              Text(
+                ' | ',
+                style: TextStyle(
+                  color: Colors.grey,
+                  fontWeight: FontWeight.dim,
+                ),
+              ),
+              // Navigation links based on depth
+              if (depth >= 2 && treeViewEnabled) ...[
+                Text(
+                  'root',
+                  style: TextStyle(
+                    color: isSelected ? Colors.brightCyan : Colors.cyan,
+                    fontWeight: isSelected
+                        ? FontWeight.bold
+                        : FontWeight.normal,
+                  ),
+                ),
+                Text(
+                  ' | ',
+                  style: TextStyle(
+                    color: Colors.grey,
+                    fontWeight: FontWeight.dim,
+                  ),
+                ),
+              ],
+              if (depth >= 1 && treeViewEnabled) ...[
+                Text(
+                  'parent',
+                  style: TextStyle(
+                    color: isSelected ? Colors.brightCyan : Colors.cyan,
+                    fontWeight: isSelected
+                        ? FontWeight.bold
+                        : FontWeight.normal,
+                  ),
+                ),
+                Text(
+                  ' | ',
+                  style: TextStyle(
+                    color: Colors.grey,
+                    fontWeight: FontWeight.dim,
+                  ),
+                ),
+              ],
+              if (treeViewEnabled) ...[
+                Text(
+                  'next',
+                  style: TextStyle(
+                    color: isSelected ? Colors.brightCyan : Colors.cyan,
+                    fontWeight: isSelected
+                        ? FontWeight.bold
+                        : FontWeight.normal,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          // Metrics row (second line if has replies)
+          if (hasReplies) ...[
+            Row(
+              children: [
                 Text(
                   '[$replyCount ${replyCount == 1 ? 'reply' : 'replies'}',
                   style: TextStyle(
@@ -362,8 +435,8 @@ class StoryDetail extends StatelessComponent {
                   ),
                 ),
               ],
-            ],
-          ),
+            ),
+          ],
           // Comment text
           Container(
             child: Text(

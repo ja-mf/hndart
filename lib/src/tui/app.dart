@@ -765,6 +765,144 @@ class _HnAppState extends State<HnApp> {
     return false;
   }
 
+  /// Navigate to parent comment in tree
+  void _navigateToParent() {
+    final level = _currentLevel;
+    if (level == null) return;
+
+    final currentComment = _selectedComment;
+    if (currentComment == null) return;
+
+    final parent = Comment.findParent(currentComment.id, level.comments);
+    if (parent == null) return;
+
+    // Find the parent in the flattened list
+    if (_treeViewEnabled) {
+      final flatComments = _flattenCommentsForTreeView(level.comments);
+      for (int i = 0; i < flatComments.length; i++) {
+        if (flatComments[i].$1.id == parent.id) {
+          setState(() {
+            _commentStack[_commentStack.length - 1] = level.copyWith(
+              selectedIndex: i,
+            );
+          });
+          _commentScrollController.ensureIndexVisible(index: i);
+          return;
+        }
+      }
+    }
+  }
+
+  /// Navigate to root comment of current thread
+  void _navigateToRoot() {
+    final level = _currentLevel;
+    if (level == null) return;
+
+    final currentComment = _selectedComment;
+    if (currentComment == null) return;
+
+    final root = Comment.findRoot(currentComment.id, level.comments);
+    if (root == null) return;
+
+    // Find the root in the flattened list
+    if (_treeViewEnabled) {
+      final flatComments = _flattenCommentsForTreeView(level.comments);
+      for (int i = 0; i < flatComments.length; i++) {
+        if (flatComments[i].$1.id == root.id) {
+          setState(() {
+            _commentStack[_commentStack.length - 1] = level.copyWith(
+              selectedIndex: i,
+            );
+          });
+          _commentScrollController.ensureIndexVisible(index: i);
+          return;
+        }
+      }
+    }
+  }
+
+  /// Navigate to next sibling at same depth, or parent's next sibling
+  void _navigateToNextSibling() {
+    final level = _currentLevel;
+    if (level == null) return;
+
+    final currentComment = _selectedComment;
+    if (currentComment == null) return;
+
+    if (!_treeViewEnabled) return; // Only works in tree view
+
+    final flatComments = _flattenCommentsForTreeView(level.comments);
+    final currentIndex = level.selectedIndex;
+    if (currentIndex < 0 || currentIndex >= flatComments.length) return;
+
+    final currentDepth = flatComments[currentIndex].$2;
+
+    // Find next comment at same or shallower depth
+    for (int i = currentIndex + 1; i < flatComments.length; i++) {
+      final (comment, depth) = flatComments[i];
+      if (depth < currentDepth) {
+        // Gone to parent level, this is the next at parent level
+        setState(() {
+          _commentStack[_commentStack.length - 1] = level.copyWith(
+            selectedIndex: i,
+          );
+        });
+        _commentScrollController.ensureIndexVisible(index: i);
+        return;
+      } else if (depth == currentDepth) {
+        // Found next sibling
+        setState(() {
+          _commentStack[_commentStack.length - 1] = level.copyWith(
+            selectedIndex: i,
+          );
+        });
+        _commentScrollController.ensureIndexVisible(index: i);
+        return;
+      }
+      // depth > currentDepth means we're in children, keep looking
+    }
+
+    // No next sibling found, already at end
+  }
+
+  /// Navigate to previous sibling at same depth
+  void _navigateToPreviousSibling() {
+    final level = _currentLevel;
+    if (level == null) return;
+
+    final currentComment = _selectedComment;
+    if (currentComment == null) return;
+
+    if (!_treeViewEnabled) return; // Only works in tree view
+
+    final flatComments = _flattenCommentsForTreeView(level.comments);
+    final currentIndex = level.selectedIndex;
+    if (currentIndex < 0 || currentIndex >= flatComments.length) return;
+
+    final currentDepth = flatComments[currentIndex].$2;
+
+    // Find previous comment at same depth
+    for (int i = currentIndex - 1; i >= 0; i--) {
+      final (comment, depth) = flatComments[i];
+      if (depth < currentDepth) {
+        // Gone to parent level, no previous sibling
+        return;
+      } else if (depth == currentDepth) {
+        // Found previous sibling
+        setState(() {
+          _commentStack[_commentStack.length - 1] = level.copyWith(
+            selectedIndex: i,
+          );
+        });
+        _commentScrollController.ensureIndexVisible(index: i);
+        return;
+      }
+      // depth > currentDepth shouldn't happen when going backwards
+    }
+
+    // No previous sibling found
+  }
+
   Future<void> _performSearch(String query) async {
     if (query.trim().isEmpty) return;
 
@@ -868,20 +1006,20 @@ class _HnAppState extends State<HnApp> {
         return true;
       }
 
-      // Legacy key bindings for direct selection
-      if (key == LogicalKey.keyN) {
+      // Legacy key bindings for direct selection in story sort dialog
+      if (key == LogicalKey.digit0) {
         _setStorySortMode(StorySortMode.none);
         return true;
       }
-      if (key == LogicalKey.keyP) {
+      if (key == LogicalKey.digit1) {
         _setStorySortMode(StorySortMode.score);
         return true;
       }
-      if (key == LogicalKey.keyC) {
+      if (key == LogicalKey.digit2) {
         _setStorySortMode(StorySortMode.comments);
         return true;
       }
-      if (key == LogicalKey.keyD) {
+      if (key == LogicalKey.digit3) {
         _setStorySortMode(StorySortMode.date);
         return true;
       }
@@ -946,8 +1084,8 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
 
-    // Preview article
-    if (key == LogicalKey.keyP) {
+    // Preview article (changed from 'p' to 'v')
+    if (key == LogicalKey.keyV) {
       if (_stories.isNotEmpty) {
         final story = _stories[_selectedIndex];
         if (story.url != null) {
@@ -1041,8 +1179,8 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
 
-    // Reload stories and trigger manual poll
-    if (key == LogicalKey.keyR) {
+    // Reload stories and trigger manual poll (changed to Ctrl+R)
+    if (key == LogicalKey.keyR && event.modifiers.ctrl) {
       _loadStories();
       _pollService.manualPoll(() => setState(() {}));
       return true;
@@ -1161,8 +1299,8 @@ class _HnAppState extends State<HnApp> {
       return true;
     }
 
-    // Toggle article preview
-    if (key == LogicalKey.keyP) {
+    // Toggle article preview (changed from 'p' to 'v')
+    if (key == LogicalKey.keyV) {
       if (_selectedStory != null && _selectedStory!.url != null) {
         _enterPreviewMode();
       }
@@ -1229,25 +1367,24 @@ class _HnAppState extends State<HnApp> {
         return true;
       }
 
-      // Legacy key bindings for direct selection
-      if (key == LogicalKey.keyN) {
+      // Legacy key bindings for direct selection in sort dialog
+      if (key == LogicalKey.digit0) {
         _setSortMode(CommentSortMode.none);
         return true;
       }
-      if (key == LogicalKey.keyR) {
+      if (key == LogicalKey.digit1) {
         _setSortMode(CommentSortMode.replies);
         return true;
       }
-      if (key == LogicalKey.keyZ) {
-        // Changed from T to avoid clash
+      if (key == LogicalKey.digit2) {
         _setSortMode(CommentSortMode.treeSize);
         return true;
       }
-      if (key == LogicalKey.keyD) {
+      if (key == LogicalKey.digit3) {
         _setSortMode(CommentSortMode.date);
         return true;
       }
-      if (key == LogicalKey.keyA) {
+      if (key == LogicalKey.digit4) {
         _setSortMode(CommentSortMode.lastActivity);
         return true;
       }
@@ -1256,6 +1393,31 @@ class _HnAppState extends State<HnApp> {
 
     final level = _currentLevel;
     if (level == null) return false;
+
+    // Tree navigation (HN-style)
+    // 'p' - Navigate to parent
+    if (key == LogicalKey.keyP && _treeViewEnabled) {
+      _navigateToParent();
+      return true;
+    }
+
+    // 'r' - Navigate to root
+    if (key == LogicalKey.keyR && _treeViewEnabled) {
+      _navigateToRoot();
+      return true;
+    }
+
+    // 'n' - Navigate to next sibling
+    if (key == LogicalKey.keyN && !event.modifiers.shift && _treeViewEnabled) {
+      _navigateToNextSibling();
+      return true;
+    }
+
+    // 'Shift+N' - Navigate to previous sibling
+    if (key == LogicalKey.keyN && event.modifiers.shift && _treeViewEnabled) {
+      _navigateToPreviousSibling();
+      return true;
+    }
 
     // Get the maximum index based on view mode
     final maxIndex = _treeViewEnabled
@@ -1834,11 +1996,11 @@ class _HnAppState extends State<HnApp> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'j/k:Navigate  l/→:Detail  s:Sort  p:Preview  o:Open',
+                    'j/k:Navigate  l/→:Detail  s:Sort  v:Preview  o:Open',
                     style: TextStyle(color: Colors.white),
                   ),
                   Text(
-                    '*:★ Favorite  /:Search  r:Refresh  Tab:Switch Feed  q:Quit',
+                    '*:★ Favorite  /:Search  Ctrl+R:Refresh  Tab:Switch  q:Quit',
                     style: TextStyle(color: Colors.white),
                   ),
                 ],
@@ -1848,11 +2010,15 @@ class _HnAppState extends State<HnApp> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'j/k:Navigate  e:ExpandAll  x:CollapseAll  h/←/⌫:Back',
+                    'j/k:Visual  n/N:Next/PrevSibling  p:Parent  r:Root',
                     style: TextStyle(color: Colors.white),
                   ),
                   Text(
-                    't:Tree  s:Sort  p:Preview  o:Open  c:Comment  *:★ Fav  q:Quit',
+                    't:Tree  e:ExpandAll  x:CollapseAll  h/←/⌫:Back',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  Text(
+                    's:Sort  v:Preview  o:Open  c:Comment  *:★ Fav  q:Quit',
                     style: TextStyle(color: Colors.white),
                   ),
                 ],
@@ -1862,7 +2028,7 @@ class _HnAppState extends State<HnApp> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'j/k:Scroll  F:Split/Fullscreen  h/←/p/Esc:Back  Tab:Comments',
+                    'j/k:Scroll  F:Split/Fullscreen  h/←/v/Esc:Back  Tab:Comments',
                     style: TextStyle(color: Colors.white),
                   ),
                   Text('o:Open  q:Quit', style: TextStyle(color: Colors.white)),
